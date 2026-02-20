@@ -1,6 +1,6 @@
 # Container Build Guide: NeMo RL
 
-Source: `docker/Dockerfile` (production-ready, multi-stage)
+Source: `patronus/Dockerfile` (production-ready, multi-stage; based on upstream `docker/Dockerfile`)
 Base image: `nvcr.io/nvidia/cuda-dl-base:25.05-cuda12.9-devel-ubuntu24.04`
 GPU targets: Hopper (H100/H200) + Blackwell (B200) — `TORCH_CUDA_ARCH_LIST="9.0 10.0"`
 
@@ -59,17 +59,14 @@ GPU drivers are only needed to *run* the container, not to build it.
 
 ```bash
 # Full image (all backends)
-docker buildx build -f docker/Dockerfile --build-context nemo-rl=. --build-arg MAX_JOBS=2 --tag nemo-rl:latest .
+docker buildx build -f patronus/Dockerfile --build-context nemo-rl=. --build-arg MAX_JOBS=2 --tag nemo-rl:latest .
 
 # SFT + GRPO (skip SGLang)
-docker buildx build -f docker/Dockerfile --build-context nemo-rl=. \
+docker buildx build -f patronus/Dockerfile --build-context nemo-rl=. \
     --build-arg SKIP_SGLANG_BUILD=1 --build-arg MAX_JOBS=2 --tag nemo-rl:latest .
 
-# Slim: SFT + GRPO on DTensor, Hopper only (no SGLang, mcore, Blackwell, Nsight, CMake)
-docker buildx build -f docker/Dockerfile.slim --build-context nemo-rl=. --build-arg MAX_JOBS=2 --tag nemo-rl:slim .
-
 # SFT only (skip vLLM + SGLang)
-docker buildx build -f docker/Dockerfile --build-context nemo-rl=. \
+docker buildx build -f patronus/Dockerfile --build-context nemo-rl=. \
     --build-arg SKIP_VLLM_BUILD=1 --build-arg SKIP_SGLANG_BUILD=1 --build-arg MAX_JOBS=2 --tag nemo-rl:sft-only .
 ```
 
@@ -127,7 +124,7 @@ Four-stage multi-stage build:
 | `nemo-rl` | `scratch` | Clones repo from GitHub (`ADD --keep-git-dir=true`). Override with `--build-context nemo-rl=.` for local source. |
 | `base` | `${BASE_IMAGE}` | System packages (jq, curl, git, rsync, vim, nsight-systems-cli), CMake 3.31.1, uv 0.9.7, Python 3.12 |
 | `hermetic` | `base` | Installs all Python deps via `uv sync` per extra. Heaviest stage (~30+ min). |
-| `release` | `hermetic` | Copies source to `/opt/nemo-rl`, prefetches Ray worker venvs, generates fingerprint |
+| `release` | `hermetic` | Copies source to `/opt/nemo-rl` (excluding `patronus/`), prefetches Ray worker venvs, generates fingerprint, then adds `patronus/scripts/` as a final thin layer |
 
 ### Python extras installed in `hermetic` stage
 
@@ -156,57 +153,18 @@ The build compiles CUDA extensions from source (TransformerEngine, FlashAttentio
 
 ---
 
-## 5. Slim Build: SFT + GRPO Only
+## 5. Custom Scripts and Sandbox
 
-`docker/Dockerfile.slim` is a standalone Dockerfile purpose-built for SFT + GRPO on DTensor with Hopper GPUs. It removes SGLang, Megatron Core, Blackwell arch, Nsight, CMake, and docs/dev groups — saving ~30 min build time and ~6 GB image size.
+`patronus/Dockerfile` excludes `patronus/` from the main source COPY. Since `scripts/` now lives inside `patronus/`, changes to any Patronus-specific files (Dockerfile, scripts, configs, docs, data) don't affect any cached layer at all.
 
-### What's included vs. removed
+| Directory | Contents |
+|-----------|----------|
+| `patronus/scripts/` | Training wrappers (`run-training.sh`), Kubeflow entrypoint (`kubeflow-entrypoint.sh`), S3 config rewriter (`rewrite-s3-config.py`) |
+| `patronus/examples/` | Custom configs and example training scripts |
+| `patronus/documentation/` | Guides and reference docs |
+| `patronus/data/` | Test datasets |
 
-| Component | Slim? | Savings |
-|-----------|-------|---------|
-| Core deps (Ray, PyTorch, transformers) | **Included** | — |
-| `--extra vllm` | **Included** (GRPO generation) | — |
-| `--extra automodel` | **Included** (LoRA / DTensor V2) | — |
-| `--extra sglang` | Removed | ~15 min, ~2 GB |
-| `--extra mcore` | Removed | ~15 min (TE C++ compile), ~3 GB |
-| `--all-groups` (docs + dev) | Removed (build group only) | ~1 GB |
-| CMake 3.31.1 | Removed | ~50 MB |
-| Nsight Systems CLI | Removed | ~500 MB |
-| Blackwell arch (`10.0`) | Removed (Hopper `9.0` only) | ~10 min build |
-
-### Build commands
-
-```bash
-# Local source
-docker buildx build -f docker/Dockerfile.slim --build-context nemo-rl=. --tag nemo-rl:slim .
-
-# Remote source (no local clone)
-docker buildx build -f docker/Dockerfile.slim \
-    --build-arg NRL_GIT_REF=main \
-    --tag nemo-rl:slim \
-    https://github.com/NVIDIA-NeMo/RL.git
-
-# Push to ECR
-docker buildx build -f docker/Dockerfile.slim \
-    --build-arg NRL_GIT_REF=main \
-    --tag {id}.dkr.ecr.us-east-1.amazonaws.com/rl/nvidia-nemo-rl:v2026-02-20-slim \
-    --push \
-    https://github.com/NVIDIA-NeMo/RL.git
-
-# SFT-only (also skip vLLM)
-docker buildx build -f docker/Dockerfile.slim --build-context nemo-rl=. \
-    --build-arg SKIP_VLLM_BUILD=1 --tag nemo-rl:sft-only .
-```
-
-### Risk assessment
-
-| Removed | Risk | Mitigation |
-|---------|------|------------|
-| Megatron Core | Cannot use Megatron backend | DTensor configs only; megatron configs fail at import with clear error |
-| Nsight | No `nsys` profiling | Install at runtime: `apt install nsight-systems-cli` |
-| CMake | Cannot build SGLang at runtime | Irrelevant since SGLang is also removed |
-| Docs/dev groups | No ruff/pre-commit in container | Use local dev for linting |
-| Blackwell arch | No B200 GPU support | Use full `Dockerfile` if targeting Blackwell |
+The upstream `docker/Dockerfile` is kept unmodified for compatibility with NVIDIA's release process.
 
 ---
 
@@ -322,4 +280,4 @@ RUN uv run python -c "from transformers import AutoModelForCausalLM; AutoModelFo
 | "Fingerprint mismatch" at runtime | You mounted different code over `/opt/nemo-rl`; set `NRL_IGNORE_VERSION_MISMATCH=1` |
 | Slow first run despite prefetch | Skipped backend during build; first use compiles on-the-fly |
 | `ModuleNotFoundError: megatron` | Run `git submodule update --init --recursive` before build |
-| Slow build context upload | Ensure `sandbox/`, `.idea/` are in `.dockerignore` |
+| Slow build context upload | Ensure large unneeded directories (`.idea/`, etc.) are in `.dockerignore` |

@@ -1,13 +1,17 @@
-# SFT config for fine-tuning Qwen2.5-0.5B-Instruct on Wordle game data with tool calls.
+# SFT LoRA config for fine-tuning Qwen2.5-0.5B-Instruct on Wordle game data with tool calls.
 #
-# Inherits all defaults from the base sft.yaml config. Only overridden values are listed here.
-# Any value can also be overridden from the CLI, e.g.:
-#   uv run python examples/run_sft_bartek.py sft.max_num_epochs=5 policy.optimizer.kwargs.lr=1e-5
+# Inherits all defaults from the base sft.yaml config and adds LoRA-specific overrides plus
+# all intermediate settings from sft_wordle_storage_test.yaml.
+# Uses DTensor V2 backend with LoRA enabled (Low-Rank Adaptation), training only small adapter
+# matrices instead of the full model weights.
 #
-# To disable wandb:
-#   uv run python examples/run_sft_bartek.py logger.wandb_enabled=false
+# Usage:
+#   uv run python examples/run_sft.py --config examples/configs/sft_wordle_lora.yaml
+#
+# To override LoRA rank:
+#   uv run python examples/run_sft.py --config examples/configs/sft_wordle_lora.yaml policy.dtensor_cfg.lora_cfg.dim=16
 
-defaults: ../../../examples/configs/sft.yaml
+defaults: ./sft.yaml
 
 sft:
   max_num_epochs: 1          # multiple passes over 6 training examples
@@ -32,9 +36,16 @@ policy:
   max_total_sequence_length: 4096
   precision: bfloat16
   make_sequence_length_divisible_by: 1
+  dtensor_cfg:
+    lora_cfg:
+      enabled: true
+      match_all_linear: true
+      dim: 8             # LoRA rank (r)
+      alpha: 32           # scaling factor: effective multiplier = alpha/dim = 4x
+      use_triton: false   # Triton LoRA kernels have bf16/fp32 dtype mismatch issues; use PyTorch fallback
   optimizer:
     kwargs:
-      lr: 2.0e-5
+      lr: 1.0e-4         # LoRA benefits from a higher learning rate than full fine-tuning
 
 data:
   max_input_seq_length: ${policy.max_total_sequence_length}
@@ -56,16 +67,16 @@ data:
     processor: sft_processor
 
 checkpointing:
-  checkpoint_dir: sandbox/data/results/sft-wordle-qwen2.5-0.5b
+  checkpoint_dir: s3://rl-platform-datasets/bartek-m/nvidia-nemo-rl/sandbox/data/output/storage-test-lora
   save_period: 5
 
 logger:
-  log_dir: logs
+  log_dir: s3://rl-platform-datasets/bartek-m/nvidia-nemo-rl/sandbox/logs/storage-test-lora
   wandb_enabled: true
   tensorboard_enabled: true
   wandb:
     project: sft-wordle
-    name: sft-wordle-qwen2.5-0.5b
+    name: sft-wordle-qwen2.5-0.5b-lora
 
 cluster:
   gpus_per_node: 1

@@ -1,17 +1,21 @@
-# Build NeMo RL base image from the patronus-ai fork and push to ECR.
+# Build NeMo RL image from the patronus-ai fork and push to ECR.
 #
 # Triggered manually via GitHub Actions UI ("Run workflow" button).
 # The "Use workflow from" dropdown lets you pick which branch to build.
-# This workflow lives on feat/kubeflow-integration — no need to merge to main.
 #
-# The Dockerfile's scratch stage normally fetches from NVIDIA's upstream repo.
-# We override it with --build-context nemo-rl=. to use the checked-out fork source.
+# Uses patronus/Dockerfile which is a copy of the upstream docker/Dockerfile with
+# one key difference: patronus/ are excluded from the main source COPY
+# and added as the very last layers. This means changes to those directories (and
+# the Dockerfile itself) only rebuild the final thin layers while the heavy
+# compilation/prefetch layers stay cached.
+#
+# ECR registry cache stores all intermediate layers alongside the image.
+# Unlike GHA cache (10 GB limit, too small for this ~20-30 GB image),
+# registry cache has no size limit and persists reliably across runs.
 #
 # Requirements:
 #   - OIDC trust policy for patronus-ai/nvidia-nemo-rl in AWS account 395512255123
 #   - ECR repository rl/nvidia-nemo-rl must exist
-#
-# Build time: ~30-60 min (CUDA C++ extensions compiled from source).
 
 name: Build NeMo RL Base Image
 
@@ -22,13 +26,6 @@ on:
       image_tag:
         description: "Image tag (e.g. v2026-02-20-main)"
         required: true
-      dockerfile:
-        description: "Dockerfile to use"
-        type: choice
-        options:
-          - docker/Dockerfile
-          - docker/Dockerfile.slim
-        default: docker/Dockerfile
       skip_sglang:
         description: "Skip SGLang build (~15 min, ~2 GB saved)"
         type: boolean
@@ -46,7 +43,7 @@ env:
 jobs:
   build:
     name: Build and push NeMo RL image
-    runs-on: arc-runner-set
+    runs-on: arc-runner-set-large
     timeout-minutes: 180
     permissions:
       contents: read
@@ -62,9 +59,13 @@ jobs:
       - name: Set image tag
         id: tags
         run: |
-          TAG="${AWS_ACCOUNT}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPO}:${{ inputs.image_tag }}"
+          REGISTRY="${AWS_ACCOUNT}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          TAG="${REGISTRY}/${ECR_REPO}:${{ inputs.image_tag }}"
+          CACHE="${REGISTRY}/${ECR_REPO}:cache"
           echo "tag=${TAG}" >> $GITHUB_OUTPUT
+          echo "cache=${CACHE}" >> $GITHUB_OUTPUT
           echo "Image: ${TAG}"
+          echo "Cache: ${CACHE}"
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v5
@@ -81,11 +82,11 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build and push
+      - name: Build and push image
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: ${{ inputs.dockerfile }}
+          file: patronus/Dockerfile
           build-contexts: nemo-rl=.
           build-args: |
             MAX_JOBS=2
@@ -95,14 +96,15 @@ jobs:
           tags: ${{ steps.tags.outputs.tag }}
           push: true
           provenance: false
+          cache-from: type=registry,ref=${{ steps.tags.outputs.cache }}
+          cache-to: type=registry,ref=${{ steps.tags.outputs.cache }},mode=max
 
       - name: Summary
         run: |
-          echo "## NeMo RL Base Image" >> $GITHUB_STEP_SUMMARY
+          echo "## NeMo RL Image" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "**Branch:** \`${GITHUB_REF_NAME}\`" >> $GITHUB_STEP_SUMMARY
           echo "**Commit:** \`${GITHUB_SHA::7}\`" >> $GITHUB_STEP_SUMMARY
-          echo "**Dockerfile:** \`${{ inputs.dockerfile }}\`" >> $GITHUB_STEP_SUMMARY
           echo "**Skip SGLang:** ${{ inputs.skip_sglang }}" >> $GITHUB_STEP_SUMMARY
           echo "**Skip vLLM:** ${{ inputs.skip_vllm }}" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY

@@ -41,14 +41,14 @@ data:
   train:
     # "openai_format" loads JSONL with {messages, tools} in OpenAI chat format
     dataset_name: openai_format
-    data_path: sandbox/data/wordle_10_examples/ft_framework=unsloth/algorithm=sft/with_tools=true/source_type=model_dump/train.jsonl
+    data_path: s3://rl-platform-datasets/bartek-m/nvidia-nemo-rl/sandbox/data/landing/wordle_10_examples/ft_framework=unsloth/algorithm=sft/with_tools=true/source_type=model_dump/train.jsonl
     chat_key: messages
     tool_key: tools
     # Required for tool-call data: preserves heterogeneous argument schemas across samples
     use_preserving_dataset: true
   validation:
     dataset_name: openai_format
-    data_path: sandbox/data/wordle_10_examples/ft_framework=unsloth/algorithm=sft/with_tools=true/source_type=model_dump/test.jsonl
+    data_path: s3://rl-platform-datasets/bartek-m/nvidia-nemo-rl/sandbox/data/landing/wordle_10_examples/ft_framework=unsloth/algorithm=sft/with_tools=true/source_type=model_dump/test.jsonl
     chat_key: messages
     tool_key: tools
     use_preserving_dataset: true
@@ -56,7 +56,7 @@ data:
     processor: sft_processor
 
 checkpointing:
-  checkpoint_dir: sandbox/results/sft-wordle-qwen2.5-0.5b
+  checkpoint_dir: patronus/data/results/sft-wordle-qwen2.5-0.5b
   save_period: 5
 
 logger:
