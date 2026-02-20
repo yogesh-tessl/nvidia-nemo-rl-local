@@ -1,0 +1,159 @@
+# syntax=docker/dockerfile:1
+# Slim Dockerfile for NeMo RL: SFT + GRPO on DTensor (Hopper GPUs only)
+#
+# Removes: SGLang, Megatron Core, Nsight, CMake, docs/dev groups, Blackwell arch
+# Keeps:   PyTorch, Ray, transformers, vLLM, DTensor V2 (automodel), build deps
+#
+# Usage:
+#   Local source:
+#     docker buildx build -f docker/Dockerfile.slim --build-context nemo-rl=. --tag nemo-rl:slim .
+#
+#   Remote source (no local clone):
+#     docker buildx build -f docker/Dockerfile.slim --build-arg NRL_GIT_REF=main --tag nemo-rl:slim https://github.com/NVIDIA-NeMo/RL.git
+#
+#   Push to ECR:
+#     docker buildx build -f docker/Dockerfile.slim --build-arg NRL_GIT_REF=main \
+#       --tag {id}.dkr.ecr.us-east-1.amazonaws.com/rl/nvidia-nemo-rl:slim --push https://github.com/NVIDIA-NeMo/RL.git
+#
+# Optional build args:
+#   --build-arg SKIP_VLLM_BUILD=1    # Also skip vLLM (SFT-only image)
+
+ARG BASE_IMAGE=nvcr.io/nvidia/cuda-dl-base:25.05-cuda12.9-devel-ubuntu24.04
+FROM scratch AS nemo-rl
+ARG NRL_GIT_REF=main
+ADD --keep-git-dir=true https://github.com/NVIDIA-NeMo/RL.git#${NRL_GIT_REF} /
+
+FROM ${BASE_IMAGE} AS base
+ENV NRL_CONTAINER=1
+
+USER root
+
+# System packages — no Nsight, no CMake (neither needed for SFT/GRPO on DTensor)
+RUN <<"EOF" bash -exu -o pipefail
+export DEBIAN_FRONTEND=noninteractive
+export TZ=America/Los_Angeles
+
+apt-get update
+apt-get install -y --no-install-recommends \
+    jq \
+    curl \
+    git \
+    rsync \
+    wget \
+    less \
+    vim
+
+# To fix CVE-2025-68973
+apt-get install -y --only-upgrade gnupg
+
+apt-get clean
+rm -rf /var/lib/apt/lists/*
+EOF
+
+# Install uv and python
+ARG UV_VERSION=0.9.7
+ARG PYTHON_VERSION=3.12
+ENV PATH="/root/.local/bin:$PATH"
+RUN curl -LsSf https://astral.sh/uv/${UV_VERSION}/install.sh | sh && \
+    uv python install ${PYTHON_VERSION}
+
+ENV RAY_USAGE_STATS_ENABLED=0
+ENV RAY_ENABLE_UV_RUN_RUNTIME_ENV=0
+ENV NEMO_RL_VENV_DIR=/opt/ray_venvs
+
+
+FROM base AS hermetic
+
+WORKDIR /opt/nemo-rl
+
+ARG MAX_JOBS
+ARG NVTE_BUILD_THREADS_PER_JOB
+ARG BUILD_CUSTOM_VLLM
+ARG BUILD_CUSTOM_VLLM_URL
+ARG BUILD_CUSTOM_VLLM_REF
+ARG BUILD_CUSTOM_VLLM_PRECOMPILED_WHEEL_LOCATION
+ARG BUILD_CUSTOM_FLASHINFER
+ARG BUILD_CUSTOM_FLASHINFER_URL
+ARG BUILD_CUSTOM_FLASHINFER_REF
+ARG SKIP_VLLM_BUILD
+
+ENV UV_PROJECT_ENVIRONMENT=/opt/nemo_rl_venv
+ENV UV_LINK_MODE=copy
+
+# Hopper only — skip Blackwell (saves ~10 min compile time)
+ENV TORCH_CUDA_ARCH_LIST="9.0"
+
+# Copy dependency files
+COPY --from=nemo-rl pyproject.toml uv.lock ./
+COPY --from=nemo-rl nemo_rl/__init__.py nemo_rl/package_info.py ./nemo_rl/
+COPY --from=nemo-rl tools/build-custom-vllm.sh ./tools/build-custom-vllm.sh
+COPY --from=nemo-rl tools/build-custom-flashinfer.sh ./tools/build-custom-flashinfer.sh
+COPY --from=nemo-rl --link research/ ./research/
+COPY --from=nemo-rl --link 3rdparty/ ./3rdparty/
+
+RUN --mount=type=ssh <<"EOF" bash -exu
+uv venv --seed
+if [[ -n "${BUILD_CUSTOM_VLLM:-}" ]]; then
+    bash tools/build-custom-vllm.sh ${BUILD_CUSTOM_VLLM_URL} ${BUILD_CUSTOM_VLLM_REF} ${BUILD_CUSTOM_VLLM_PRECOMPILED_WHEEL_LOCATION}
+    source 3rdparty/vllm/nemo-rl.env
+fi
+if [[ -n "${BUILD_CUSTOM_FLASHINFER:-}" ]]; then
+    bash tools/build-custom-flashinfer.sh ${BUILD_CUSTOM_FLASHINFER_URL} ${BUILD_CUSTOM_FLASHINFER_REF}
+fi
+
+# Core deps
+uv sync --link-mode symlink --locked --no-install-project
+
+# vLLM (needed for GRPO generation; skip with SKIP_VLLM_BUILD=1 for SFT-only)
+if [[ -z "${SKIP_VLLM_BUILD:-}" ]]; then
+    uv sync --link-mode symlink --locked --extra vllm --no-install-project
+fi
+
+# DTensor V2 / automodel (needed for LoRA and DTensor training)
+uv sync --link-mode symlink --locked --extra automodel --no-install-project
+
+# Build deps only (skip docs + dev groups)
+uv sync --link-mode symlink --locked --group build --no-install-project
+
+# Skipped: --extra sglang, --extra mcore, --all-groups
+
+# Remove aiohttp in ray cache to address CVE GHSA-mqqc-3gqh-h2x8
+find /root/.cache/uv -type d -path "*ray/_private/runtime_env/agent/thirdparty_files/aiohttp*" -exec rm -rf {} +
+EOF
+
+ENV PATH="/opt/nemo_rl_venv/bin:$PATH"
+ENV NEMO_RL_VENV_DIR=/opt/ray_venvs
+
+WORKDIR /opt/nemo-rl
+
+FROM hermetic AS release
+
+ARG SKIP_VLLM_BUILD
+ARG NEMO_RL_COMMIT
+ARG NVIDIA_BUILD_ID
+ARG NVIDIA_BUILD_REF
+ARG RC_DATE=00.00
+ARG TARGETARCH
+ENV NEMO_RL_COMMIT=${NEMO_RL_COMMIT:-<unknown>}
+ENV NVIDIA_BUILD_ID=${NVIDIA_BUILD_ID:-<unknown>}
+ENV NVIDIA_BUILD_REF=${NVIDIA_BUILD_REF:-<unknown>}
+LABEL com.nvidia.build.id="${NVIDIA_BUILD_ID}"
+LABEL com.nvidia.build.ref="${NVIDIA_BUILD_REF}"
+
+ENV NEMO_RL_VENV_DIR=/opt/ray_venvs
+
+COPY --from=nemo-rl --exclude=pyproject.toml --exclude=uv.lock . /opt/nemo-rl
+RUN git rev-parse --is-shallow-repository | grep -q true && git fetch --unshallow || true
+RUN <<"EOF" bash -exu
+# Always exclude sglang + mcore from venv prefetch
+NEGATIVE_FILTERS="sglang mcore"
+if [[ -n "${SKIP_VLLM_BUILD:-}" ]]; then
+    NEGATIVE_FILTERS="$NEGATIVE_FILTERS vllm"
+fi
+UV_LINK_MODE=symlink uv run nemo_rl/utils/prefetch_venvs.py --negative-filters $NEGATIVE_FILTERS
+EOF
+
+RUN python tools/generate_fingerprint.py > /opt/nemo_rl_container_fingerprint
+
+RUN echo "This distribution includes open source which is archived at the following URL: https://opensource.nvidia.com/oss/teams/nvidia/nemo-rl/${RC_DATE}:linux-${TARGETARCH}/index.html" > NOTICES.txt && \
+    echo "For further inquiries or assistance, contact us at oss-requests@nvidia.com" >> NOTICES.txt

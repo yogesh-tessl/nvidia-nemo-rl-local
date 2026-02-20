@@ -1,0 +1,44 @@
+{
+  "entries": [
+    {
+      "attempt_id": "87d24208-6df3-538c-8d5c-a611dceb372c",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'claude-sonnet-4-5-20250929')"
+    },
+    {
+      "attempt_id": "ff4efc9a-2ce4-544a-babb-8ac57e76ccea",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'claude-sonnet-4-5-20250929')"
+    },
+    {
+      "attempt_id": "21192cf4-bbbf-516b-8061-53446f2d8266",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'claude-sonnet-4-5-20250929')"
+    },
+    {
+      "attempt_id": "c3a33236-3884-553b-9b43-3226c937864a",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'claude-sonnet-4-5-20250929')"
+    },
+    {
+      "attempt_id": "4ca1d39f-033c-5ff0-a329-80864b1942b0",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'claude-sonnet-4-5-20250929')"
+    },
+    {
+      "attempt_id": "b688f00e-2ef4-56d6-a5d5-b16d8e09aaa4",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'claude-sonnet-4-5-20250929')"
+    },
+    {
+      "attempt_id": "06575006-11fa-5257-b2c2-79c02313cbba",
+      "split": "test",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'claude-sonnet-4-5-20250929')"
+    },
+    {
+      "attempt_id": "6d6502fd-cc10-5bda-8d99-a1c323453ccb",
+      "split": "test",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'claude-sonnet-4-5-20250929')"
+    }
+  ]
+}

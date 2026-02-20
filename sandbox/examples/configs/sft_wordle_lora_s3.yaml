@@ -1,0 +1,35 @@
+# SFT LoRA config for fine-tuning Qwen2.5-0.5B-Instruct on Wordle game data with tool calls.
+#
+# Inherits all settings from sft_wordle.yaml. Only LoRA-specific overrides are listed here.
+# Uses DTensor V2 backend with LoRA enabled (Low-Rank Adaptation), training only small adapter
+# matrices instead of the full model weights.
+#
+# Usage:
+#   uv run python examples/run_sft.py --config examples/configs/sft_wordle_lora.yaml
+#
+# To override LoRA rank:
+#   uv run python examples/run_sft.py --config examples/configs/sft_wordle_lora.yaml policy.dtensor_cfg.lora_cfg.dim=16
+
+defaults: ./sft_wordle_s3.yaml
+
+policy:
+  dtensor_cfg:
+    lora_cfg:
+      enabled: true
+      match_all_linear: true
+      dim: 8             # LoRA rank (r)
+      alpha: 32           # scaling factor: effective multiplier = alpha/dim = 4x
+      use_triton: false   # Triton LoRA kernels have bf16/fp32 dtype mismatch issues; use PyTorch fallback
+
+  optimizer:
+    kwargs:
+      lr: 1.0e-4         # LoRA benefits from a higher learning rate than full fine-tuning
+
+checkpointing:
+  checkpoint_dir: sandbox/data/results/sft-wordle-qwen2.5-0.5b-lora-s3
+  save_period: 5
+
+logger:
+  wandb:
+    project: sft-wordle
+    name: sft-wordle-qwen2.5-0.5b-lora

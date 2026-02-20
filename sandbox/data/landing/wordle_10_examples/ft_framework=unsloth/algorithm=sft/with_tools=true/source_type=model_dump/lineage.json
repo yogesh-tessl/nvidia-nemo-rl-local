@@ -1,0 +1,26 @@
+{
+  "created_at": "2026-02-17T15:34:50.634886",
+  "source_filter_dirs": [
+    "/home/bartek/patronusai/repositories/rl-platform-data-processing/data/pipelines/gym_to_training/prepare_by_algorithm_filter/job-example"
+  ],
+  "algorithm": "sft",
+  "ft_framework": "unsloth",
+  "with_tools": true,
+  "source_type": "model_dump",
+  "train_ratio": 0.8,
+  "random_seed": 42,
+  "stratification_fields": [
+    "gym_framework",
+    "gym_sub_framework",
+    "gym_name",
+    "gym_domain",
+    "user_agent_type",
+    "user_agent_model_id",
+    "agent_type",
+    "model_id"
+  ],
+  "total_records": 8,
+  "train_records": 6,
+  "test_records": 2,
+  "num_strata": 1
+}

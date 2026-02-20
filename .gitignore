@@ -1,3 +1,6 @@
+# Other
+.idea
+
 # Adding to .gitignore helps reduce the size of your working_dir
 
 /.git
@@ -36,6 +39,7 @@ hf_datasets_cache/
 docker/*
 !docker/Dockerfile
 !docker/Dockerfile.ngc_pytorch
+!docker/Dockerfile.slim
 !docker/README.md
 wandb/
 checkpoints/
