@@ -57,8 +57,10 @@ echo "Config overrides:  $CONFIG_OVERRIDES"
 echo "==================================="
 
 # --- Environment ---
-export HF_HOME=/tmp/hf
-export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+# HF_HOME and PYTORCH_CUDA_ALLOC_CONF are controlled by the KFP component via
+# env vars set before calling this entrypoint. Do NOT hardcode them here.
+# Note: expandable_segments:True is incompatible with vLLM's CuMemAllocator
+# memory pool (used by GRPO). See: pytorch/pytorch#147851
 
 # --- Derive mount path from config path ---
 CONFIG_MOUNT_PATH="$CONFIG_PATH"
