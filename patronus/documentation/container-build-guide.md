@@ -159,7 +159,7 @@ The build compiles CUDA extensions from source (TransformerEngine, FlashAttentio
 
 | Directory | Contents |
 |-----------|----------|
-| `patronus/scripts/` | Training wrappers (`run-training.sh`), Kubeflow entrypoint (`kubeflow-entrypoint.sh`), S3 config rewriter (`rewrite-s3-config.py`) |
+| `patronus/scripts/` | Training wrappers (`run-training.sh`), Kubeflow entrypoint (`kubeflow-entrypoint.sh`), config preparer (`prepare-config.py`) |
 | `patronus/examples/` | Custom configs and example training scripts |
 | `patronus/documentation/` | Guides and reference docs |
 | `patronus/data/` | Test datasets |

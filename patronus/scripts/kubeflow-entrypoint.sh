@@ -15,31 +15,27 @@
 
 # Kubeflow pipeline entrypoint for NeMo RL training.
 #
-# Reads config from an S3 mount, rewrites S3 URIs to local mount paths,
+# Reads config from a mount path, applies overrides,
 # runs training via run-training.sh, and copies outputs back to the mount.
 #
 # Usage:
 #   patronus/scripts/kubeflow-entrypoint.sh \
 #       --algorithm sft \
-#       --config-s3-uri "s3://rl-platform-datasets/bartek-m/configs/sft.yaml" \
+#       --config-path "/mnt/s3/configs/nvidia-nemo-rl/example_sft.yaml" \
 #       --nemo-rl-overrides "key1=val1 key2=val2" \
 #       --config-overrides "data.train.data_path=/mnt/s3/data/train.jsonl checkpointing.checkpoint_dir=/mnt/s3/ckpt"
-#
-# Environment variables (optional):
-#   S3_BUCKET   — S3 bucket name (default: rl-platform-datasets)
-#   S3_PREFIX   — S3 key prefix (default: bartek-m)
 
 set -euo pipefail
 
 ALGORITHM=""
-CONFIG_S3_URI=""
+CONFIG_PATH=""
 NEMO_RL_OVERRIDES=""
 CONFIG_OVERRIDES=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --algorithm)          ALGORITHM="$2"; shift 2 ;;
-        --config-s3-uri)      CONFIG_S3_URI="$2"; shift 2 ;;
+        --config-path)        CONFIG_PATH="$2"; shift 2 ;;
         --nemo-rl-overrides)  NEMO_RL_OVERRIDES="$2"; shift 2 ;;
         --config-overrides)   CONFIG_OVERRIDES="$2"; shift 2 ;;
         *)                    echo "ERROR: Unknown argument: $1" >&2; exit 1 ;;
@@ -49,30 +45,24 @@ done
 if [[ -z "$ALGORITHM" ]]; then
     echo "ERROR: --algorithm is required" >&2; exit 1
 fi
-if [[ -z "$CONFIG_S3_URI" ]]; then
-    echo "ERROR: --config-s3-uri is required" >&2; exit 1
+if [[ -z "$CONFIG_PATH" ]]; then
+    echo "ERROR: --config-path is required" >&2; exit 1
 fi
-
-S3_BUCKET="${S3_BUCKET:-rl-platform-datasets}"
-S3_PREFIX="${S3_PREFIX:-bartek-m}"
 
 echo "=== NeMo RL Training Parameters ==="
 echo "Algorithm:         $ALGORITHM"
-echo "Config S3 URI:     $CONFIG_S3_URI"
+echo "Config path:       $CONFIG_PATH"
 echo "NeMo RL overrides: $NEMO_RL_OVERRIDES"
 echo "Config overrides:  $CONFIG_OVERRIDES"
-echo "S3 bucket:         $S3_BUCKET"
-echo "S3 prefix:         $S3_PREFIX"
 echo "==================================="
 
 # --- Environment ---
 export HF_HOME=/tmp/hf
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 
-# --- Derive mount path from config S3 URI ---
-CONFIG_REL_PATH="${CONFIG_S3_URI#s3://$S3_BUCKET/$S3_PREFIX/}"
-CONFIG_MOUNT_PATH="/mnt/s3/$CONFIG_REL_PATH"
-CONFIG_FILENAME=$(basename "$CONFIG_REL_PATH")
+# --- Derive mount path from config path ---
+CONFIG_MOUNT_PATH="$CONFIG_PATH"
+CONFIG_FILENAME=$(basename "$CONFIG_MOUNT_PATH")
 
 echo "Config mount path: $CONFIG_MOUNT_PATH"
 ls -la "$CONFIG_MOUNT_PATH"
@@ -85,7 +75,7 @@ echo "=== /tmp/configs/ (copied from mount) ==="
 ls -la /tmp/configs/
 echo "=========================================="
 
-# --- Rewrite S3 URIs in config ---
+# --- Apply config overrides ---
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Build --override flags from space-separated CONFIG_OVERRIDES (key=value key=value ...)
@@ -96,10 +86,8 @@ if [[ -n "$CONFIG_OVERRIDES" ]]; then
     done
 fi
 
-python3 "$SCRIPT_DIR/rewrite-s3-config.py" \
+python3 "$SCRIPT_DIR/prepare-config.py" \
     --config-path "/tmp/configs/$CONFIG_FILENAME" \
-    --s3-prefix "s3://$S3_BUCKET/$S3_PREFIX/" \
-    --mount-prefix "/mnt/s3/" \
     --output-path "/tmp/configs/$CONFIG_FILENAME" \
     --env-output /tmp/mount_paths.env \
     $OVERRIDE_FLAGS
@@ -113,7 +101,7 @@ mkdir -p "$LOCAL_CHECKPOINT_DIR" "$LOCAL_LOG_DIR" "$CHECKPOINT_MOUNT"
 echo "=== Directories ==="
 echo "  Local checkpoints: $LOCAL_CHECKPOINT_DIR"
 echo "  Local logs:        $LOCAL_LOG_DIR"
-echo "  S3 mount target:   $CHECKPOINT_MOUNT"
+echo "  Mount target:      $CHECKPOINT_MOUNT"
 echo "==================="
 
 # --- Run training ---
@@ -124,8 +112,8 @@ echo "==================="
     --log-dir "$LOCAL_LOG_DIR" \
     -- $NEMO_RL_OVERRIDES 2>&1 | tee "$LOCAL_LOG_DIR/train.log"
 
-# --- Copy outputs to S3 mount ---
-echo "=== Copying outputs to S3 mount ==="
+# --- Copy outputs to mount ---
+echo "=== Copying outputs to mount ==="
 cp -r "$LOCAL_CHECKPOINT_DIR"/* "$CHECKPOINT_MOUNT/" 2>/dev/null || echo "No checkpoints to copy"
 cp -r "$LOCAL_LOG_DIR"/* "$CHECKPOINT_MOUNT/../logs/" 2>/dev/null || echo "No logs to copy"
 echo "=== Done ==="
