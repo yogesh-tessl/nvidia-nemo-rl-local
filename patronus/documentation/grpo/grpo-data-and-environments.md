@@ -92,6 +92,12 @@ Uses a separate reward model to score responses (for tasks without rule-based ve
 
 Integration with NeMo Gym framework for complex interactive environments.
 
+### Custom Game Environments
+
+For game-like tasks (Wordle, sliding puzzle, etc.), build a custom environment
+that implements `EnvironmentInterface`. See [Building Custom Environments](grpo-custom-environments.md)
+for a step-by-step guide using Wordle as an example.
+
 ---
 
 ## Task-Environment Mapping

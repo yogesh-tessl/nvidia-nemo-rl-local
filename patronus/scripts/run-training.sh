@@ -55,15 +55,9 @@ fi
 
 # Select entry point
 case "$ALGORITHM" in
-    sft)           ENTRY="examples/run_sft.py" ;;
-    grpo)          ENTRY="examples/run_grpo.py" ;;
-    dpo)           ENTRY="examples/run_dpo.py" ;;
-    rm)            ENTRY="examples/run_rm.py" ;;
-    distillation)  ENTRY="examples/run_distillation.py" ;;
-    eval)          ENTRY="examples/run_eval.py" ;;
-    vlm_sft)       ENTRY="examples/run_vlm_sft.py" ;;
-    vlm_grpo)      ENTRY="examples/run_vlm_grpo.py" ;;
-    *)             echo "ERROR: Unknown algorithm '$ALGORITHM'. Supported: sft, grpo, dpo, rm, distillation, eval, vlm_sft, vlm_grpo" >&2; exit 1 ;;
+    sft)           ENTRY="patronus/scripts/algorithms/sft/run_sft.py" ;;
+    grpo_wordle)   ENTRY="patronus/scripts/envs/wordle/run_grpo_wordle.py" ;;
+    *)             echo "ERROR: Unknown algorithm '$ALGORITHM'. Supported: sft, grpo_wordle" >&2; exit 1 ;;
 esac
 
 cd /opt/nemo-rl

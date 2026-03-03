@@ -1,0 +1,134 @@
+# NeMo RL SFT LoRA config — S3-based paths, designed for Kubeflow pipelines.
+#
+# Self-contained config (no defaults: inheritance) for Kubeflow deployment.
+# Data paths use S3 URIs. The kubeflow-entrypoint.sh rewrites S3 URIs to mount
+# paths automatically. Additional overrides can be passed via config_overrides
+# pipeline param (e.g., data.train.data_path=/mnt/s3/.../train.jsonl).
+#
+# Mount mapping: s3://rl-platform-datasets/experiments/{namespace}/ → /mnt/s3/
+#
+# Upload all examples to S3 (replace {namespace} with your Kubeflow namespace):
+#   aws s3 sync examples/s3/ s3://rl-platform-datasets/experiments/{namespace}/ \
+#     --profile Engineering-395512255123
+#
+# Run the pipeline:
+#   uv run rlp pipeline run rlp-training-nemo-rl-g5 \
+#     --param config_s3_uri=s3://rl-platform-datasets/experiments/{namespace}/configs/nemo-rl/sft_lora.yaml \
+#     --param config_overrides="data.train.data_path=/mnt/s3/.../train.jsonl data.validation.data_path=/mnt/s3/.../test.jsonl"
+
+sft:
+  max_num_epochs: 1
+  max_num_steps: 10
+  val_period: 5
+  val_batches: 1
+  val_global_batch_size: 1
+  val_micro_batch_size: 1
+  val_at_start: true
+  val_at_end: true
+  seed: 42
+
+policy:
+  model_name: Qwen/Qwen2.5-0.5B-Instruct
+  tokenizer:
+    name: Qwen/Qwen2.5-0.5B-Instruct
+    chat_template: default
+    chat_template_kwargs: null
+  train_global_batch_size: 1
+  train_micro_batch_size: 1
+  max_total_sequence_length: 2048
+  precision: bfloat16
+  make_sequence_length_divisible_by: 1
+  max_grad_norm: 1.0
+  offload_optimizer_for_logprob: false
+
+  dtensor_cfg:
+    _v2: true
+    enabled: true
+    env_vars: {}
+    cpu_offload: false
+    sequence_parallel: false
+    activation_checkpointing: true
+    tensor_parallel_size: 1
+    context_parallel_size: 1
+    custom_parallel_plan: null
+
+    lora_cfg:
+      enabled: true
+      match_all_linear: true
+      dim: 8
+      alpha: 32
+      use_triton: false
+
+  dynamic_batching:
+    enabled: false
+    train_mb_tokens: ${mul:${policy.max_total_sequence_length}, ${policy.train_micro_batch_size}}
+    sequence_length_round: 64
+
+  sequence_packing:
+    enabled: false
+    train_mb_tokens: ${mul:${policy.max_total_sequence_length}, ${policy.train_micro_batch_size}}
+    algorithm: "modified_first_fit_decreasing"
+    sequence_length_round: 64
+
+  optimizer:
+    name: "torch.optim.AdamW"
+    kwargs:
+      lr: 1.0e-4
+      weight_decay: 0.1
+      betas: [0.9, 0.98]
+      eps: 1e-5
+      foreach: false
+      fused: false
+
+  megatron_cfg:
+    enabled: false
+    env_vars: {}
+
+data:
+  max_input_seq_length: ${policy.max_total_sequence_length}
+  add_bos: true
+  add_eos: true
+  add_generation_prompt: false
+  shuffle: true
+  num_workers: 1
+
+  train:
+    # S3 URIs — rewritten to mount paths by kubeflow-entrypoint.sh
+    # Override at runtime via config_overrides: data.train.data_path=/mnt/s3/.../train.jsonl
+    dataset_name: openai_format
+    data_path: "patronus/data/landing/wordle_10_examples/algorithm=sft/with_tools=true/source_type=model_dump/train.jsonl"
+    chat_key: messages
+    tool_key: tools
+    use_preserving_dataset: true
+  validation:
+    dataset_name: openai_format
+    data_path: "patronus/data/landing/wordle_10_examples/algorithm=sft/with_tools=true/source_type=model_dump/test.jsonl"
+    chat_key: messages
+    tool_key: tools
+    use_preserving_dataset: true
+  default:
+    processor: sft_processor
+
+checkpointing:
+  enabled: true
+  checkpoint_dir: "./results/sft-wordle-qwen2.5-0.5b-lora"  # overridden by pipeline
+  metric_name: "val:val_loss"
+  higher_is_better: false
+  keep_top_k: 3
+  save_period: 5
+  checkpoint_must_save_by: null
+
+logger:
+  log_dir: logs
+  wandb_enabled: true
+  tensorboard_enabled: false
+  mlflow_enabled: false
+  swanlab_enabled: false
+  monitor_gpus: false
+  wandb:
+    project: sft-wordle
+    name: sft-wordle-qwen2.5-0.5b-lora
+
+cluster:
+  gpus_per_node: 1
+  num_nodes: 1

@@ -1,0 +1,54 @@
+{
+  "entries": [
+    {
+      "attempt_id": "c7cf7c18-60dc-54e0-aea7-ba375f0eec51",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'gpt-5.2')"
+    },
+    {
+      "attempt_id": "ed25f5ce-ff6e-54ee-918a-fdbad977c11b",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'gpt-5.2')"
+    },
+    {
+      "attempt_id": "53f9b733-8302-5e29-9981-7bf4d6e5b5f3",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'gpt-5.2')"
+    },
+    {
+      "attempt_id": "e9e5d01a-6450-53f4-a36d-8be56eb0f599",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'gpt-5.2')"
+    },
+    {
+      "attempt_id": "8476c508-10e8-504a-9b2c-5c1d42c7b66d",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'gpt-5.2')"
+    },
+    {
+      "attempt_id": "e442f48f-4114-57b1-a69a-307301c952f9",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'gpt-5.2')"
+    },
+    {
+      "attempt_id": "da44ac63-d6b7-5321-9577-3453071615e2",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'gpt-5.2')"
+    },
+    {
+      "attempt_id": "f4967206-9cc6-51b8-aac3-28a4f210b877",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'gpt-5.2')"
+    },
+    {
+      "attempt_id": "007f3339-cf44-5835-aee5-c7154d4e9ff6",
+      "split": "test",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'gpt-5.2')"
+    },
+    {
+      "attempt_id": "5aa204ab-1520-521a-bfc5-0bfa0f01b322",
+      "split": "test",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'gpt-5.2')"
+    }
+  ]
+}

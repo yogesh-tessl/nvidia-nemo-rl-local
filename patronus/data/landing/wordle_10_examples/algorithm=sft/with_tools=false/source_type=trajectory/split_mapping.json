@@ -1,0 +1,34 @@
+{
+  "entries": [
+    {
+      "attempt_id": "c7cf7c18-60dc-54e0-aea7-ba375f0eec51",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'gpt-5.2')"
+    },
+    {
+      "attempt_id": "ed25f5ce-ff6e-54ee-918a-fdbad977c11b",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'gpt-5.2')"
+    },
+    {
+      "attempt_id": "8476c508-10e8-504a-9b2c-5c1d42c7b66d",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'gpt-5.2')"
+    },
+    {
+      "attempt_id": "f4967206-9cc6-51b8-aac3-28a4f210b877",
+      "split": "train",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'gpt-5.2')"
+    },
+    {
+      "attempt_id": "53f9b733-8302-5e29-9981-7bf4d6e5b5f3",
+      "split": "test",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'gpt-5.2')"
+    },
+    {
+      "attempt_id": "e9e5d01a-6450-53f4-a36d-8be56eb0f599",
+      "split": "test",
+      "stratification_key": "('patronus-gym', None, 'Wordle', None, None, None, 'oai', 'gpt-5.2')"
+    }
+  ]
+}

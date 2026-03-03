@@ -7,6 +7,7 @@ GRPO is a reinforcement learning algorithm that generates multiple responses per
 - **Getting started** → [GRPO Examples](grpo-examples.md) (commands, training loop, async mode, metrics)
 - **What parameters exist** → [GRPO Parameters](grpo-parameters.md) (complete catalogue, impact matrix)
 - **How data/environments work** → [GRPO Data and Environments](grpo-data-and-environments.md) (formats, Math/Code/VLM envs)
+- **Building custom environments** → [Custom Environments](grpo-custom-environments.md) (Wordle example, EnvironmentInterface, registry)
 
 ## How GRPO Differs from SFT
 
