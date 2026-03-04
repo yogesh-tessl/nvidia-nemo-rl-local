@@ -116,6 +116,29 @@ echo "==================="
 
 # --- Copy outputs to mount ---
 echo "=== Copying outputs to mount ==="
-cp -r "$LOCAL_CHECKPOINT_DIR"/* "$CHECKPOINT_MOUNT/" 2>/dev/null || echo "No checkpoints to copy"
-cp -r "$LOCAL_LOG_DIR"/* "$CHECKPOINT_MOUNT/../logs/" 2>/dev/null || echo "No logs to copy"
+
+LOG_MOUNT="$(dirname "$CHECKPOINT_MOUNT")/logs"
+mkdir -p "$LOG_MOUNT"
+
+echo "  Local checkpoints: $(ls -d "$LOCAL_CHECKPOINT_DIR"/*/ 2>/dev/null | wc -l) directories"
+echo "  Local logs: $(ls "$LOCAL_LOG_DIR"/ 2>/dev/null | wc -l) files"
+
+if ls "$LOCAL_CHECKPOINT_DIR"/*/ 1>/dev/null 2>&1; then
+    echo "Copying checkpoints to $CHECKPOINT_MOUNT/ ..."
+    for ckpt_dir in "$LOCAL_CHECKPOINT_DIR"/*/; do
+        ckpt_name=$(basename "$ckpt_dir")
+        echo "  Copying $ckpt_name ..."
+        cp -rv "$ckpt_dir" "$CHECKPOINT_MOUNT/$ckpt_name/" || echo "ERROR: Failed to copy $ckpt_name"
+    done
+else
+    echo "No checkpoints to copy"
+fi
+
+if ls "$LOCAL_LOG_DIR"/* 1>/dev/null 2>&1; then
+    echo "Copying logs to $LOG_MOUNT/ ..."
+    cp -rv "$LOCAL_LOG_DIR"/* "$LOG_MOUNT/" || echo "ERROR: Failed to copy logs"
+else
+    echo "No logs to copy"
+fi
+
 echo "=== Done ==="
