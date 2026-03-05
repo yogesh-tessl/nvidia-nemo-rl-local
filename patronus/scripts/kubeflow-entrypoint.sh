@@ -119,6 +119,7 @@ echo "=== Copying outputs to mount ==="
 
 LOG_MOUNT="$(dirname "$CHECKPOINT_MOUNT")/logs"
 mkdir -p "$LOG_MOUNT"
+mkdir -p "$CHECKPOINT_MOUNT"
 
 echo "  Local checkpoints: $(ls -d "$LOCAL_CHECKPOINT_DIR"/*/ 2>/dev/null | wc -l) directories"
 echo "  Local logs: $(ls "$LOCAL_LOG_DIR"/ 2>/dev/null | wc -l) files"
