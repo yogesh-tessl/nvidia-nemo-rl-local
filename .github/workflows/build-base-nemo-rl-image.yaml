@@ -43,7 +43,7 @@ env:
 jobs:
   build:
     name: Build and push NeMo RL image
-    runs-on: arc-runner-set-large
+    runs-on: arc-runner-set-rl-large
     timeout-minutes: 180
     permissions:
       contents: read
