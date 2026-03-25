@@ -57,28 +57,22 @@ fi
 case "$ALGORITHM" in
     sft)           ENTRY="patronus/scripts/algorithms/sft/run_sft.py" ;;
     grpo_wordle)                ENTRY="patronus/scripts/envs/wordle/run_grpo_wordle.py" ;;
-    grpo_codebase_exploration)
-        ENTRY="patronus/scripts/envs/codebase_exploration/run_grpo_codebase_exploration.py"
-
-        # Auto-populate Gym workspace with bundled dependencies.
-        # NeMo Gym resolves config_paths relative to PARENT_DIR (3rdparty/Gym-workspace/Gym/).
-        # The GRPO config references:
-        #   - responses_api_models/vllm_model/configs/vllm_model_for_training.yaml (already exists)
-        #   - resources_servers/patronus_mcp_agent/configs/patronus_mcp_agent.yaml (needs copy)
-        # Data paths also reference resources_servers/patronus_mcp_agent/data/*.jsonl (needs copy)
-        NEMO_GYM=3rdparty/Gym-workspace/Gym
-        DEPS=patronus/scripts/envs/codebase_exploration/dependencies
-        cp -r "$DEPS/resources_servers/patronus_mcp_agent"  "$NEMO_GYM/resources_servers/"
-        cp -r "$DEPS/responses_api_agents/patronus_mcp_agent" "$NEMO_GYM/responses_api_agents/"
-        cp -r "$DEPS/responses_api_models/vllm_model"       "$NEMO_GYM/responses_api_models/"
-        # Copy integrations package into Gym workspace root so the agent's
-        # requirements.txt relative path (../../patronus-nemo-gym-integrations) resolves.
-        cp -r "$DEPS/patronus-nemo-gym-integrations"         "$NEMO_GYM/"
-
-        # Also install into driver venv (imported by app.py at runtime)
-        uv pip install "$DEPS/patronus-nemo-gym-integrations[mcp]"
-        ;;
-    *)             echo "ERROR: Unknown algorithm '$ALGORITHM'. Supported: sft, grpo_wordle, grpo_codebase_exploration" >&2; exit 1 ;;
+    # grpo_codebase_exploration is disabled — EKS nodes use containerd (no Docker daemon),
+    # and KFP v2 blocks privileged containers, so MCP sandbox containers cannot be spawned
+    # from within the training pod. See: patronus/documentation/architecture/scaling-grpo-codebase-exploration.md
+    # grpo_codebase_exploration)
+    #     ENTRY="patronus/scripts/envs/codebase_exploration/run_grpo_codebase_exploration.py"
+    #
+    #     NEMO_GYM=3rdparty/Gym-workspace/Gym
+    #     DEPS=patronus/scripts/envs/codebase_exploration/dependencies
+    #     cp -r "$DEPS/resources_servers/patronus_mcp_agent"  "$NEMO_GYM/resources_servers/"
+    #     cp -r "$DEPS/responses_api_agents/patronus_mcp_agent" "$NEMO_GYM/responses_api_agents/"
+    #     cp -r "$DEPS/responses_api_models/vllm_model"       "$NEMO_GYM/responses_api_models/"
+    #     cp -r "$DEPS/patronus-nemo-gym-integrations"         "$NEMO_GYM/"
+    #
+    #     uv pip install "$DEPS/patronus-nemo-gym-integrations[mcp]"
+    #     ;;
+    *)             echo "ERROR: Unknown algorithm '$ALGORITHM'. Supported: sft, grpo_wordle" >&2; exit 1 ;;
 esac
 
 cd /opt/nemo-rl
