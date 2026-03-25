@@ -35,3 +35,4 @@ patronus_mcp_simple_agent:
       - OPENAI_API_KEY
       max_turns: 40
       concurrency: 5
+      container_runtime: docker  # docker, singularity, or apptainer
