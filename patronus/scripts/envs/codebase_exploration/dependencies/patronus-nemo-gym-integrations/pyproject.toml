@@ -2,7 +2,6 @@
 name = "patronus-nemo-gym-integrations"
 version = "0.1.0"
 description = "Integrations and runners for NeMo-Gym-compatible environments"
-readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "httpx>=0.28.1",
