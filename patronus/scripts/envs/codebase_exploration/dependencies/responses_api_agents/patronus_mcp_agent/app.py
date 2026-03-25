@@ -56,6 +56,10 @@ class PatronusMCPAgentConfig(BaseResponsesAPIAgentConfig):
     concurrency: int = Field(
         default=3, description="Maximum concurrent /run requests handled by this agent."
     )
+    container_runtime: str = Field(
+        default="docker",
+        description="Container runtime: docker, singularity, or apptainer.",
+    )
 
 
 class PatronusMCPRunRequest(BaseRunRequest):
@@ -157,7 +161,7 @@ class PatronusMCPAgent(SimpleResponsesAPIAgent):
 
             params = dict(
                 task_data=task_data,
-                runtime="docker",
+                runtime=self.config.container_runtime,
                 image=self.config.docker_image,
                 cmd=self.config.container_entrypoint_args,
                 env_passthrough=self.config.env_passthrough,

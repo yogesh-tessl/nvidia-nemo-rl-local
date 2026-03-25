@@ -34,6 +34,7 @@ apt-get install -y --no-install-recommends \
     wget \
     less \
     vim \
+    docker.io \
 
 # Nsight
 apt install -y --no-install-recommends gnupg
