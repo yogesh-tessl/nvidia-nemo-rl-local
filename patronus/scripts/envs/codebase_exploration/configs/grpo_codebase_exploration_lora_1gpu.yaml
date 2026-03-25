@@ -1,20 +1,16 @@
 # NeMo RL GRPO config for Codebase Exploration via NeMo-Gym + Patronus MCP.
-# LoRA variant -- only trains low-rank adapter weights, reducing memory usage.
+# LoRA variant (SINGLE-GPU) -- safe for single-GPU instances (e.g., g6e.4xlarge).
 #
-# Differences from grpo_codebase_exploration.yaml:
-#   - policy.dtensor_cfg.lora_cfg.enabled: true
-#   - policy.dtensor_cfg.cpu_offload: true (LoRA + CPU offload saves GPU memory)
-#   - policy.dtensor_cfg.sequence_parallel: true
-#   - policy.dtensor_cfg.activation_checkpointing: true
-#   - checkpointing.checkpoint_dir: results/grpo-codebase-exploration-lora
-#   - logger.log_dir: logs/grpo-codebase-exploration-lora
+# cpu_offload is disabled because AutoModel/FSDP2 does not support CPUOffload
+# with world_size == 1 (see nemo_rl/models/automodel/setup.py:296-301).
+# sequence_parallel is disabled because it has no effect with tensor_parallel_size=1.
+# activation_checkpointing remains enabled to save GPU memory.
+#
+# For multi-GPU runs with CPU offloading, use grpo_codebase_exploration_lora_multigpu.yaml.
 #
 # Usage:
 #   uv run python patronus/scripts/envs/codebase_exploration/run_grpo_codebase_exploration.py \
-#       --config patronus/scripts/envs/codebase_exploration/configs/grpo_codebase_exploration_lora.yaml
-#
-# Low-resource LoRA settings. LoRA + CPU offload + activation checkpointing
-# significantly reduces GPU memory, allowing longer sequences or larger models.
+#       --config patronus/scripts/envs/codebase_exploration/configs/grpo_codebase_exploration_lora_1gpu.yaml
 
 grpo:
   num_prompts_per_step: 4           # 4 tasks per step (each spawns a container)
@@ -100,9 +96,9 @@ policy:
     _v2: true
     enabled: true
     env_vars: {}
-    cpu_offload: true              # LoRA + CPU offload saves GPU memory
-    sequence_parallel: true
-    activation_checkpointing: true
+    cpu_offload: false             # Must be false for single-GPU (AutoModel/FSDP2 limitation)
+    sequence_parallel: false       # No effect with tensor_parallel_size=1
+    activation_checkpointing: true # Saves GPU memory, works on single GPU
     tensor_parallel_size: 1
     context_parallel_size: 1
     custom_parallel_plan: null

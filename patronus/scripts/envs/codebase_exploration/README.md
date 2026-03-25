@@ -98,26 +98,44 @@ RAY_ENABLE_UV_RUN_RUNTIME_ENV=0 uv run python \
     patronus/scripts/envs/codebase_exploration/run_grpo_codebase_exploration.py \
     --config patronus/scripts/envs/codebase_exploration/configs/grpo_codebase_exploration.yaml
 
-# Or: LoRA fine-tuning (lower memory)
+# Or: LoRA fine-tuning, single GPU (lower memory)
 RAY_ENABLE_UV_RUN_RUNTIME_ENV=0 uv run python \
     patronus/scripts/envs/codebase_exploration/run_grpo_codebase_exploration.py \
-    --config patronus/scripts/envs/codebase_exploration/configs/grpo_codebase_exploration_lora.yaml
+    --config patronus/scripts/envs/codebase_exploration/configs/grpo_codebase_exploration_lora_1gpu.yaml
+
+# Or: LoRA fine-tuning, multi-GPU (2+ GPUs, enables CPU offloading)
+RAY_ENABLE_UV_RUN_RUNTIME_ENV=0 uv run python \
+    patronus/scripts/envs/codebase_exploration/run_grpo_codebase_exploration.py \
+    --config patronus/scripts/envs/codebase_exploration/configs/grpo_codebase_exploration_lora_multigpu.yaml
 ```
+
+## Config variants
+
+| Config | GPUs | LoRA | `cpu_offload` | Notes |
+|--------|------|------|--------------|-------|
+| `grpo_codebase_exploration.yaml` | 1 | No | No | Full fine-tuning baseline |
+| `grpo_codebase_exploration_lora_1gpu.yaml` | 1 | Yes | No | Single-GPU LoRA (safe default) |
+| `grpo_codebase_exploration_lora_multigpu.yaml` | 2+ | Yes | Yes | Multi-GPU LoRA with FSDP2 CPU offloading |
+
+**Important**: `cpu_offload: true` requires 2+ GPUs. AutoModel/FSDP2 raises `NotImplementedError` on single GPU. See `patronus/documentation/bugs/cpu-offload-single-gpu-automodel.md` for details.
 
 ## Config reference
 
-| Field | Base | LoRA | Notes |
-|-------|------|------|-------|
-| `grpo.num_prompts_per_step` | 4 | 4 | Each spawns Docker containers |
-| `grpo.num_generations_per_prompt` | 4 | 4 | 16 total rollouts per step |
-| `grpo.max_num_epochs` | 5 | 5 | Maximum training epochs |
-| `grpo.max_rollout_turns` | 1 | 1 | NeMo-Gym handles turns internally |
-| Agent `max_turns` | 40 | 40 | Max tool-call turns per episode (in `patronus_mcp_agent.yaml`) |
-| `policy.model_name` | Qwen 1.5B | Qwen 1.5B | Change to target model |
-| `policy.max_total_sequence_length` | 4096 | 4096 | Increase for production |
-| `dtensor_cfg.lora_cfg.enabled` | false | true | LoRA reduces memory |
-| `data.train` | 20 tasks | 20 tasks | Zero overlap with validation |
-| `data.validation` | 5 tasks | 5 tasks | Zero overlap with training |
+| Field | Base | LoRA | LoRA Multi-GPU | Notes |
+|-------|------|------|----------------|-------|
+| `grpo.num_prompts_per_step` | 4 | 4 | 4 | Each spawns Docker containers |
+| `grpo.num_generations_per_prompt` | 4 | 4 | 4 | 16 total rollouts per step |
+| `grpo.max_num_epochs` | 5 | 5 | 5 | Maximum training epochs |
+| `grpo.max_rollout_turns` | 1 | 1 | 1 | NeMo-Gym handles turns internally |
+| Agent `max_turns` | 40 | 40 | 40 | Max tool-call turns per episode (in `patronus_mcp_agent.yaml`) |
+| `policy.model_name` | Qwen 1.5B | Qwen 1.5B | Qwen 1.5B | Change to target model |
+| `policy.max_total_sequence_length` | 4096 | 4096 | 4096 | Increase for production |
+| `dtensor_cfg.lora_cfg.enabled` | false | true | true | LoRA reduces memory |
+| `dtensor_cfg.cpu_offload` | false | false | true | Requires 2+ GPUs |
+| `dtensor_cfg.sequence_parallel` | false | false | true | Requires TP > 1 to have effect |
+| `cluster.gpus_per_node` | 1 | 1 | 2 | Multi-GPU needs 2+ |
+| `data.train` | 20 tasks | 20 tasks | 20 tasks | Zero overlap with validation |
+| `data.validation` | 5 tasks | 5 tasks | 5 tasks | Zero overlap with training |
 
 ## Example data files
 
