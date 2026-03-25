@@ -1,0 +1,36 @@
+patronus_mcp_agent_resources_server:
+  resources_servers:
+    patronus_mcp_agent:
+      entrypoint: app.py
+      domain: coding
+      verified: false
+      description: Patronus Gym MCP sandbox environment integration
+      value: Improve coding capabilities via MCP-backed sandbox environments
+patronus_mcp_simple_agent:
+  responses_api_agents:
+    patronus_mcp_agent:
+      entrypoint: app.py
+      resources_server:
+        type: resources_servers
+        name: patronus_mcp_agent_resources_server
+      model_server:
+        type: responses_api_models
+        name: policy_model
+      datasets:
+      - name: example
+        type: example
+        jsonl_fpath: resources_servers/patronus_mcp_agent/data/example.jsonl
+#      docker_image: patronusdevops/nvidia-gym-codebase-exploration:2026-02-25.1
+      docker_image: gym-codebase-exploration:latest
+      container_entrypoint_args:
+      - uv
+      - run
+      - --project
+      - /patronus-gym/envs/gym-codebase-exploration
+      - python
+      - -m
+      - gym_codebase_exploration.mcp_server
+      env_passthrough:
+      - OPENAI_API_KEY
+      max_turns: 40
+      concurrency: 5
