@@ -22,6 +22,13 @@ The `/aggregate_metrics` endpoint is used by NeMo-Gym's dataset viewer and data 
 
 This bug also exists in the original `patronus-nemo-gym-integrations` library source.
 
-## Fix
+## Resolution
 
 Removed the `/aggregate_metrics` endpoint registration from `setup_webserver()`. The agent only needs `/v1/responses` and `/run` endpoints for GRPO training.
+
+**Files modified:**
+- `patronus/scripts/envs/codebase_exploration/dependencies/responses_api_agents/patronus_mcp_agent/app.py` — removed `app.post("/aggregate_metrics")(self.aggregate_metrics)` from `setup_webserver()`
+
+**Note:** The same bug exists in the upstream `patronus-nemo-gym-integrations` repo at `nemo_gym_overlay/responses_api_agents/patronus_mcp_agent/app.py:94`. The upstream should also be fixed.
+
+**Verified by:** re-running Kubeflow job — `patronus_mcp_simple_agent` webserver starts successfully and serves `/v1/responses` and `/run` endpoints.

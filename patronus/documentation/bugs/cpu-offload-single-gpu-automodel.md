@@ -60,6 +60,15 @@ Split the LoRA config into two variants:
 
 Both configs keep `activation_checkpointing: true` (works on single GPU, saves memory).
 
+## Resolution
+
+**Files modified:**
+- `patronus/scripts/envs/codebase_exploration/configs/grpo_codebase_exploration_lora_1gpu.yaml` — new config with `cpu_offload: false`, `sequence_parallel: false` for single-GPU
+- `patronus/scripts/envs/codebase_exploration/configs/grpo_codebase_exploration_lora_multigpu.yaml` — new config preserving `cpu_offload: true`, `sequence_parallel: true` with `cluster.gpus_per_node: 2`
+- `patronus/scripts/envs/codebase_exploration/README.md` — updated config reference table documenting all three variants
+
+**Verified by:** re-running Kubeflow job on `g6e.4xlarge` (1 GPU) with the `_lora_1gpu.yaml` config — `DTensorPolicyWorkerV2.__init__()` no longer raises `NotImplementedError`.
+
 ## How to avoid this in the future
 
 When writing configs with `cpu_offload: true`:

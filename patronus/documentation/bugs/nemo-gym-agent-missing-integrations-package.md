@@ -41,6 +41,15 @@ This ensures `3rdparty/Gym-workspace/Gym/patronus-nemo-gym-integrations` exists 
 
 Updated all manual setup instructions in README.md and documentation to include this step.
 
+## Resolution
+
+**Files modified:**
+- `patronus/scripts/run-training.sh` — added `cp -r "$DEPS/patronus-nemo-gym-integrations" "$NEMO_GYM/"` after the existing three `cp -r` lines
+- `patronus/scripts/envs/codebase_exploration/README.md` — added the fourth `cp -r` to both manual setup sections and the "What gets copied and why" table
+- `patronus/documentation/envs/grpo-codebase-exploration.md` — added the fourth `cp -r` and updated the table from "three directories" to "four directories"
+
+**Verified by:** re-running Kubeflow job — `patronus_mcp_simple_agent` venv setup now finds the package at the resolved relative path and installs successfully.
+
 ## Key insight
 
 There are **two separate Python environments** at play:
