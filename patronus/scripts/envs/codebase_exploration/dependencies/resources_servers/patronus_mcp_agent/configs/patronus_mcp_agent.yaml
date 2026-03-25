@@ -21,7 +21,8 @@ patronus_mcp_simple_agent:
         type: example
         jsonl_fpath: resources_servers/patronus_mcp_agent/data/example.jsonl
 #      docker_image: patronusdevops/nvidia-gym-codebase-exploration:2026-02-25.1
-      docker_image: gym-codebase-exploration:latest
+#      docker_image: gym-codebase-exploration:latest
+      docker_image: 395512255123.dkr.ecr.us-east-1.amazonaws.com/rl/gym-codebase-exploration:latest
       container_entrypoint_args:
       - uv
       - run
