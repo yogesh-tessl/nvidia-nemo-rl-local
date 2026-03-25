@@ -20,20 +20,27 @@ from typing import Any, Callable
 
 import ray
 from fastapi import Body, FastAPI
-from pydantic import ConfigDict, Field
-
 from nemo_gym.base_resources_server import BaseRunRequest, BaseVerifyResponse
-from nemo_gym.base_responses_api_agent import BaseResponsesAPIAgentConfig, SimpleResponsesAPIAgent
+from nemo_gym.base_responses_api_agent import (
+    BaseResponsesAPIAgentConfig,
+    SimpleResponsesAPIAgent,
+)
 from nemo_gym.config_types import ModelServerRef, ResourcesServerRef
-from nemo_gym.openai_utils import NeMoGymResponse, NeMoGymResponseCreateParamsNonStreaming
+from nemo_gym.openai_utils import (
+    NeMoGymResponse,
+    NeMoGymResponseCreateParamsNonStreaming,
+)
 from nemo_gym.server_utils import ServerClient, get_first_server_config_dict
+from pydantic import ConfigDict, Field
 from responses_api_agents.patronus_mcp_agent.utils import get_default_response_object
 
 
 class PatronusMCPAgentConfig(BaseResponsesAPIAgentConfig):
     model_server: ModelServerRef
     resources_server: ResourcesServerRef
-    docker_image: str = Field(description="Docker image used to run the MCP sandbox environment.")
+    docker_image: str = Field(
+        description="Docker image used to run the MCP sandbox environment."
+    )
     container_entrypoint_args: list[str] = Field(
         default_factory=list,
         description="Command executed inside the container to start the MCP server.",
@@ -42,8 +49,12 @@ class PatronusMCPAgentConfig(BaseResponsesAPIAgentConfig):
         default_factory=list,
         description="Host environment variable names forwarded to the container runtime.",
     )
-    max_turns: int = Field(default=20, description="Maximum model-tool loop turns per task run.")
-    concurrency: int = Field(default=3, description="Maximum concurrent /run requests handled by this agent.")
+    max_turns: int = Field(
+        default=20, description="Maximum model-tool loop turns per task run."
+    )
+    concurrency: int = Field(
+        default=3, description="Maximum concurrent /run requests handled by this agent."
+    )
 
 
 class PatronusMCPRunRequest(BaseRunRequest):
@@ -89,18 +100,23 @@ class PatronusMCPAgent(SimpleResponsesAPIAgent):
         app = FastAPI()
         app.post("/v1/responses")(self.responses)
         app.post("/run")(self.run)
-        app.post("/aggregate_metrics")(self.aggregate_metrics)
         return app
 
-    async def responses(self, body: NeMoGymResponseCreateParamsNonStreaming = Body()) -> NeMoGymResponse:
+    async def responses(
+        self, body: NeMoGymResponseCreateParamsNonStreaming = Body()
+    ) -> NeMoGymResponse:
         raise NotImplementedError
 
     async def run(self, body: PatronusMCPRunRequest) -> PatronusMCPVerifyResponse:
         async with self.sem:
-            from patronus_nemo_gym_integrations.pgym_mcp.entrypoint import run_pgym_mcp_env
+            from patronus_nemo_gym_integrations.pgym_mcp.entrypoint import (
+                run_pgym_mcp_env,
+            )
 
             model_server_name = self.config.model_server.name
-            global_config_dict = ServerClient.load_from_global_config().global_config_dict
+            global_config_dict = (
+                ServerClient.load_from_global_config().global_config_dict
+            )
 
             model_server_config = get_first_server_config_dict(
                 global_config_dict,
@@ -112,7 +128,9 @@ class PatronusMCPAgent(SimpleResponsesAPIAgent):
             # Use the upstream model API directly (not the NeMo-Gym model server proxy)
             # because the external library's tool schemas may not pass the proxy's strict validation.
             policy_base_url = global_config_dict.get("policy_base_url", "")
-            api_key = global_config_dict.get("policy_api_key", "") or os.getenv("OPENAI_API_KEY", "")
+            api_key = global_config_dict.get("policy_api_key", "") or os.getenv(
+                "OPENAI_API_KEY", ""
+            )
 
             # Extract task_data from the extra fields on the request body
             body_dict = body.model_dump()
@@ -139,7 +157,9 @@ class PatronusMCPAgent(SimpleResponsesAPIAgent):
             )
 
             try:
-                future = runner_ray_remote.remote(run_pgym_mcp_env, params, api_key, env_values)
+                future = runner_ray_remote.remote(
+                    run_pgym_mcp_env, params, api_key, env_values
+                )
                 result = await asyncio.to_thread(ray.get, future)
 
                 reward = result.get("reward")
