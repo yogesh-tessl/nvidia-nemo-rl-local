@@ -1,0 +1,48 @@
+[project]
+name = "patronus-nemo-gym-integrations"
+version = "0.1.0"
+description = "Integrations and runners for NeMo-Gym-compatible environments"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.28.1",
+    "httpx-aiohttp>=0.1.12",
+    "openai<=2.7.2",
+    "pydantic>=2.12.5",
+]
+
+[project.optional-dependencies]
+mcp = [
+    "mcp>=1.26.0",
+]
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.5.1",
+    "pyright>=1.1.390",
+    "ruff>=0.8.0",
+]
+
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"nemo_gym_overlay/**" = ["B008", "F841", "UP038"]
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.12"
+typeCheckingMode = "basic"
+reportUnusedImport = true
+reportUnusedVariable = true
+include = ["patronus_nemo_gym_integrations", "example.py"]

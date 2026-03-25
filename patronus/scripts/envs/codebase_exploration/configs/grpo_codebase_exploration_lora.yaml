@@ -1,0 +1,231 @@
+# NeMo RL GRPO config for Codebase Exploration via NeMo-Gym + Patronus MCP.
+# LoRA variant -- only trains low-rank adapter weights, reducing memory usage.
+#
+# Differences from grpo_codebase_exploration.yaml:
+#   - policy.dtensor_cfg.lora_cfg.enabled: true
+#   - policy.dtensor_cfg.cpu_offload: true (LoRA + CPU offload saves GPU memory)
+#   - policy.dtensor_cfg.sequence_parallel: true
+#   - policy.dtensor_cfg.activation_checkpointing: true
+#   - checkpointing.checkpoint_dir: results/grpo-codebase-exploration-lora
+#   - logger.log_dir: logs/grpo-codebase-exploration-lora
+#
+# Usage:
+#   uv run python patronus/scripts/envs/codebase_exploration/run_grpo_codebase_exploration.py \
+#       --config patronus/scripts/envs/codebase_exploration/configs/grpo_codebase_exploration_lora.yaml
+#
+# Low-resource LoRA settings. LoRA + CPU offload + activation checkpointing
+# significantly reduces GPU memory, allowing longer sequences or larger models.
+
+grpo:
+  num_prompts_per_step: 4           # 4 tasks per step (each spawns a container)
+  num_generations_per_prompt: 4     # 4 rollouts per task → 16 total per step
+  max_rollout_turns: 1  # NeMo-Gym handles multi-turn internally (max_turns=40 in agent config)
+  max_num_epochs: 5
+  max_num_steps: 10000
+  normalize_rewards: true
+  use_leave_one_out_baseline: true
+  val_period: 10
+  val_at_start: false
+  val_at_end: false
+  overlong_filtering: false
+  max_val_samples: null  # inferred from val dataset size
+  val_batch_size: null
+  seed: 42
+  use_dynamic_sampling: false
+  dynamic_sampling_max_gen_batches: 10
+  batch_multiplier: 1
+  reward_shaping:
+    enabled: false
+    overlong_buffer_length: 128
+    overlong_buffer_penalty: 1
+    max_response_length: ${policy.max_total_sequence_length}
+  adv_estimator:
+    name: "grpo"
+    normalize_rewards: ${grpo.normalize_rewards}
+    use_leave_one_out_baseline: ${grpo.use_leave_one_out_baseline}
+    minus_baseline: true
+  reward_scaling:
+    enabled: false
+    source_min: 0.0
+    source_max: 1.0
+    target_min: 0.0
+    target_max: 1.0
+  skip_reference_policy_logprobs_calculation: true
+  seq_logprob_error_threshold: null
+
+  async_grpo:
+    enabled: false
+    max_trajectory_age_steps: 1
+    in_flight_weight_updates: false
+    recompute_kv_cache_after_weight_updates: false
+
+loss_fn:
+  reference_policy_kl_penalty: 0
+  reference_policy_kl_type: "k3"
+  kl_input_clamp_value: 20.0
+  kl_output_clamp_value: 10.0
+  ratio_clip_min: 0.2
+  ratio_clip_max: 0.2
+  ratio_clip_c: null
+  use_on_policy_kl_approximation: false
+  truncated_importance_sampling_ratio: null
+  use_importance_sampling_correction: false
+  token_level_loss: true
+
+checkpointing:
+  enabled: true
+  checkpoint_dir: "results/grpo-codebase-exploration-lora"
+  metric_name: "val:accuracy"
+  higher_is_better: true
+  keep_top_k: 3
+  save_period: 10
+  checkpoint_must_save_by: null
+
+policy:
+  model_name: "Qwen/Qwen2.5-1.5B-Instruct"
+  tokenizer:
+    name: ${policy.model_name}
+    chat_template_kwargs: null
+  hf_config_overrides: {}
+  train_global_batch_size: ${mul:${grpo.num_prompts_per_step}, ${grpo.num_generations_per_prompt}}  # 16
+  train_micro_batch_size: 1
+  logprob_batch_size: 1
+  generation_batch_size: 16
+  max_total_sequence_length: 4096   # Reduced for low-resource; increase for production
+  precision: "bfloat16"
+
+  offload_optimizer_for_logprob: false
+
+  dtensor_cfg:
+    _v2: true
+    enabled: true
+    env_vars: {}
+    cpu_offload: true              # LoRA + CPU offload saves GPU memory
+    sequence_parallel: true
+    activation_checkpointing: true
+    tensor_parallel_size: 1
+    context_parallel_size: 1
+    custom_parallel_plan: null
+    lora_cfg:
+      enabled: true                # LoRA enabled -- only adapter weights are trained
+      target_modules: []           # Empty with match_all_linear=true applies to all linear layers
+      exclude_modules: []
+      match_all_linear: true
+      dim: 8                       # LoRA rank (r): lower = fewer params, higher = more capacity
+      alpha: 32                    # Effective LR multiplier = alpha/dim = 4x
+      dropout: 0.0
+      dropout_position: "post"
+      lora_A_init: "xavier"
+      use_triton: true             # Disable when tensor_parallel_size > 1
+
+  megatron_cfg:
+    enabled: false
+
+  dynamic_batching:
+    enabled: false
+    train_mb_tokens: ${mul:${policy.max_total_sequence_length}, ${policy.train_micro_batch_size}}
+    sequence_length_round: 64
+
+  sequence_packing:
+    enabled: false
+    train_mb_tokens: ${mul:${policy.max_total_sequence_length}, ${policy.train_micro_batch_size}}
+    algorithm: "modified_first_fit_decreasing"
+    sequence_length_round: 64
+
+  make_sequence_length_divisible_by: ${policy.dtensor_cfg.tensor_parallel_size}
+  max_grad_norm: 1.0
+
+  optimizer:
+    name: "torch.optim.AdamW"
+    kwargs:
+      lr: 5.0e-6
+      weight_decay: 0.1
+      betas: [0.9, 0.98]
+      eps: 1e-5
+      foreach: false
+      fused: false
+
+  generation:
+    backend: "vllm"
+    max_new_tokens: ${policy.max_total_sequence_length}
+    temperature: 1.0
+    top_p: 1.0
+    top_k: null
+    stop_token_ids: null
+    stop_strings: null
+    vllm_cfg:
+      async_engine: true
+      precision: ${policy.precision}
+      tensor_parallel_size: 1
+      pipeline_parallel_size: 1
+      enable_expert_parallel: false
+      expert_parallel_size: 1
+      gpu_memory_utilization: 0.6   # Conservative for low-resource; increase with more VRAM
+      max_model_len: ${policy.max_total_sequence_length}
+      enforce_eager: false
+      use_deep_gemm: false
+      num_last_layers_in_bf16: 0
+      num_first_layers_in_bf16: 0
+      kv_cache_dtype: "auto"
+      expose_http_server: true  # Required: NeMo-Gym calls vLLM via OpenAI-compatible HTTP
+      skip_tokenizer_init: false
+      http_server_serving_chat_kwargs:
+        enable_auto_tools: true
+    vllm_kwargs:
+      compilation_config:
+        use_inductor: false
+    colocated:
+      enabled: true
+      resources:
+        gpus_per_node: null
+        num_nodes: null
+
+data:
+  max_input_seq_length: null  # NemoGymDataset doesn't use this
+  shuffle: true
+  num_workers: 0
+  use_multiple_dataloader: false
+
+  train:
+    data_path: 3rdparty/Gym-workspace/Gym/resources_servers/patronus_mcp_agent/data/codebase-exploration-20.tasks.jsonl
+  validation:
+    data_path: 3rdparty/Gym-workspace/Gym/resources_servers/patronus_mcp_agent/data/codebase-exploration-5.tasks.jsonl
+  default:
+    dataset_name: NemoGymDataset
+    env_name: "nemo_gym"
+    prompt_file: null
+    system_prompt_file: null
+    processor: "nemo_gym_data_processor"
+
+env:
+  should_use_nemo_gym: true
+  should_log_nemo_gym_responses: true
+  nemo_gym:
+    rollout_max_attempts_to_avoid_lp_nan: 1
+    is_trajectory_collection: false
+    config_paths:
+    - responses_api_models/vllm_model/configs/vllm_model_for_training.yaml
+    - resources_servers/patronus_mcp_agent/configs/patronus_mcp_agent.yaml
+
+logger:
+  log_dir: "logs/grpo-codebase-exploration-lora"
+  num_val_samples_to_print: 0
+  wandb_enabled: false
+  tensorboard_enabled: false
+  mlflow_enabled: false
+  swanlab_enabled: false
+  monitor_gpus: true
+  wandb:
+    project: "grpo-codebase-exploration"
+    name: "codebase-exploration-lora"
+  tensorboard: {}
+  mlflow:
+    experiment_name: "grpo-codebase-exploration"
+    run_name: "codebase-exploration-lora"
+  gpu_monitoring:
+    collection_interval: 10
+    flush_interval: 10
+
+cluster:
+  gpus_per_node: 1
+  num_nodes: 1

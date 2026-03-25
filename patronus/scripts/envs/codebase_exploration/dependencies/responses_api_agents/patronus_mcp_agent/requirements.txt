@@ -1,0 +1,2 @@
+-e nemo-gym[dev] @ ../../
+patronus-nemo-gym-integrations[mcp] @ file://../../patronus-nemo-gym-integrations
