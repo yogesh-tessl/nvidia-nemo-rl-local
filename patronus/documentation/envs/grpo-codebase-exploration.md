@@ -35,7 +35,7 @@ The config YAML (`patronus_mcp_agent.yaml`) defines two server blocks in a singl
 - `config_paths[0]`: `vllm_model_for_training.yaml` defines `policy_model` (vLLM model server)
 - `config_paths[1]`: `patronus_mcp_agent.yaml` defines `patronus_mcp_agent_resources_server` + `patronus_mcp_simple_agent` (references `policy_model` from [0])
 
-**Docker image and Dockerfile:** The `patronus/Dockerfile` copies `patronus/scripts/` as its final layer, so the `dependencies/` directory (including the vendored `patronus-nemo-gym-integrations` package) is included automatically. No Dockerfile or GitHub Actions workflow changes are needed.
+**Docker image:** The gym sandbox image is hosted on ECR at `395512255123.dkr.ecr.us-east-1.amazonaws.com/rl/gym-codebase-exploration:latest`. Training nodes need ECR pull access (`aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 395512255123.dkr.ecr.us-east-1.amazonaws.com`). The `patronus/Dockerfile` copies `patronus/scripts/` as its final layer, so the `dependencies/` directory (including the vendored `patronus-nemo-gym-integrations` package) is included automatically. No Dockerfile or GitHub Actions workflow changes are needed.
 
 **Automated setup via `run-training.sh`:** When using the training wrapper (`--algorithm grpo_codebase_exploration`), the Gym workspace setup and `patronus-nemo-gym-integrations` installation are handled automatically — no manual `cp -r` needed. The manual steps above are only required for local development outside the wrapper.
 

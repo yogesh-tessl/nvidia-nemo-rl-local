@@ -4,7 +4,7 @@ GRPO training for the codebase-exploration environment using NeMo-Gym + Patronus
 
 ## Prerequisites
 
-1. **Docker image** `gym-codebase-exploration:latest` built locally, or the remote `patronusdevops/nvidia-gym-codebase-exploration` tag
+1. **Docker image** from ECR: `395512255123.dkr.ecr.us-east-1.amazonaws.com/rl/gym-codebase-exploration:latest` (or build locally as `gym-codebase-exploration:latest` and update `patronus_mcp_agent.yaml`). ECR requires authentication: `aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 395512255123.dkr.ecr.us-east-1.amazonaws.com`
 2. **Task JSONL** files are included in `dependencies/resources_servers/patronus_mcp_agent/data/`
 
 ## Gym Workspace Setup
@@ -118,3 +118,13 @@ RAY_ENABLE_UV_RUN_RUNTIME_ENV=0 uv run python \
 | `dtensor_cfg.lora_cfg.enabled` | false | true | LoRA reduces memory |
 | `data.train` | 20 tasks | 20 tasks | Zero overlap with validation |
 | `data.validation` | 5 tasks | 5 tasks | Zero overlap with training |
+
+## Example data files
+
+### `data/example_gym_rollouts.jsonl`
+
+**For inspection only -- NOT usable as GRPO training input.** These rollouts contain Responses API agent-level output (function_call, function_call_output, message items) but lack `generation_token_ids`, `prompt_token_ids`, and `generation_log_probs` that NeMo RL requires. Passing them to `_postprocess_nemo_gym_to_nemo_rl_result()` would raise `ValueError("NeMo Gym returned a result with no generation data")`.
+
+Use these files to inspect agent behavior, reward structure (precision/recall/F2/penalty), and debug environment setup.
+
+To collect rollouts suitable for offline GRPO training, set `env.nemo_gym.is_trajectory_collection: true` in the config and run via `run_grpo_codebase_exploration.py`. This runs the full vLLM + NeMo-Gym pipeline, which injects the required tokenized data into each assistant turn.
