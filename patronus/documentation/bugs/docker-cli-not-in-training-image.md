@@ -27,13 +27,28 @@ Additionally, the runtime was hardcoded as `"docker"` in `app.py:160` — there 
 - `patronus/scripts/envs/codebase_exploration/dependencies/resources_servers/patronus_mcp_agent/configs/patronus_mcp_agent.yaml` — added `container_runtime: docker`
 
 **Kubeflow pipeline changes (in `rl-platform-kubeflow` repo):**
-- `pipelines/post_training/shared/config.py` — added `patch_docker_socket_in_compiled_yaml()` helper that post-processes compiled KFP YAML to inject a hostPath volume mount for `/var/run/docker.sock` (KFP v2 SDK doesn't support hostPath volumes natively)
-- `pipelines/post_training/frameworks/nvidia_nemo_rl/training.py` — calls the patch after compilation
-- All compiled NeMo RL pipeline YAMLs recompiled with Docker socket mount
 
-The Docker CLI in the training container communicates with the Docker daemon on the host via the mounted socket.
+KFP v2's protobuf schema doesn't support `hostPath` volumes — an initial attempt to post-process the compiled YAML with `volumeMounts`/`volumes` fields failed with `unknown field "volumeMounts"`. The workaround uses a static PV+PVC backed by the host Docker socket:
 
-**Verified by:** rebuilding the training container, recompiling pipelines, and re-running the Kubeflow job.
+- `manifests/docker-socket-pv.yaml` — new PersistentVolume + PersistentVolumeClaim that binds to `/var/run/docker.sock` on the host (apply once: `kubectl apply -f manifests/docker-socket-pv.yaml`)
+- `pipelines/post_training/shared/config.py` — added `DOCKER_SOCKET_PVC_NAME` and `DOCKER_SOCKET_MOUNT_PATH` constants
+- `pipelines/post_training/frameworks/nvidia_nemo_rl/training.py` — mounts Docker socket PVC via standard `kubernetes.mount_pvc()` API
+- All compiled NeMo RL pipeline YAMLs recompiled
+
+The Docker CLI in the training container communicates with the Docker daemon on the host via the PVC-mounted socket.
+
+## Status: BLOCKED on EKS/Kubeflow
+
+**The PVC-based Docker socket mount does not work on EKS.** Modern EKS nodes use containerd as the container runtime — there is no Docker daemon and no `/var/run/docker.sock` on the host. The PV mount fails with:
+
+```
+MountVolume.SetUp failed for volume "nvidia-nemo-rl-docker-socket-pv":
+hostPath type check failed: /var/run/docker.sock is not a socket file
+```
+
+Additionally, KFP v2 enforces `allowPrivilegeEscalation=false` and drops all capabilities, so running a Docker daemon inside the training container (DinD) is also not possible.
+
+**The codebase exploration gym cannot currently run on Kubeflow/EKS.** It works locally where Docker is available. For Kubeflow deployment, the hybrid architecture described in `patronus/documentation/architecture/scaling-grpo-codebase-exploration.md` (Sections 5-6) is required — gym workers must run in separate pods that have Docker access.
 
 ## How to use alternative runtimes
 
