@@ -19,10 +19,11 @@ cd /path/to/nvidia-nemo-rl
 NEMO_GYM=3rdparty/Gym-workspace/Gym
 DEPS=patronus/scripts/envs/codebase_exploration/dependencies
 
-# Copy all three server directories into the Gym workspace
+# Copy server directories and integrations package into the Gym workspace
 cp -r "$DEPS/resources_servers/patronus_mcp_agent"  "$NEMO_GYM/resources_servers/"
 cp -r "$DEPS/responses_api_agents/patronus_mcp_agent" "$NEMO_GYM/responses_api_agents/"
 cp -r "$DEPS/responses_api_models/vllm_model"       "$NEMO_GYM/responses_api_models/"
+cp -r "$DEPS/patronus-nemo-gym-integrations"         "$NEMO_GYM/"
 ```
 
 **Note**: `responses_api_models/vllm_model` likely already exists in the Gym workspace — the copy will update it with the bundled version (which includes `vllm_model_for_training.yaml`).
@@ -34,6 +35,7 @@ cp -r "$DEPS/responses_api_models/vllm_model"       "$NEMO_GYM/responses_api_mod
 | `resources_servers/patronus_mcp_agent/` | Config YAML, placeholder server, task data files | `config_paths[1]` resolves here; task JSONL lives in `data/` |
 | `responses_api_agents/patronus_mcp_agent/` | Agent server that dispatches Docker containers via Ray | `patronus_mcp_simple_agent.entrypoint: app.py` resolves here |
 | `responses_api_models/vllm_model/` | vLLM model server config for training | `config_paths[0]` resolves here (defines `policy_model`) |
+| `patronus-nemo-gym-integrations/` | Vendored Python package | Agent's `requirements.txt` uses relative path `../../patronus-nemo-gym-integrations` |
 
 ### Config dependency chain
 
@@ -92,6 +94,7 @@ DEPS=patronus/scripts/envs/codebase_exploration/dependencies
 cp -r "$DEPS/resources_servers/patronus_mcp_agent"  "$NEMO_GYM/resources_servers/"
 cp -r "$DEPS/responses_api_agents/patronus_mcp_agent" "$NEMO_GYM/responses_api_agents/"
 cp -r "$DEPS/responses_api_models/vllm_model"       "$NEMO_GYM/responses_api_models/"
+cp -r "$DEPS/patronus-nemo-gym-integrations"         "$NEMO_GYM/"
 
 # 2. Run GRPO training (full fine-tuning)
 RAY_ENABLE_UV_RUN_RUNTIME_ENV=0 uv run python \

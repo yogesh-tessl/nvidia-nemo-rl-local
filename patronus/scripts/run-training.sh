@@ -71,8 +71,11 @@ case "$ALGORITHM" in
         cp -r "$DEPS/resources_servers/patronus_mcp_agent"  "$NEMO_GYM/resources_servers/"
         cp -r "$DEPS/responses_api_agents/patronus_mcp_agent" "$NEMO_GYM/responses_api_agents/"
         cp -r "$DEPS/responses_api_models/vllm_model"       "$NEMO_GYM/responses_api_models/"
+        # Copy integrations package into Gym workspace root so the agent's
+        # requirements.txt relative path (../../patronus-nemo-gym-integrations) resolves.
+        cp -r "$DEPS/patronus-nemo-gym-integrations"         "$NEMO_GYM/"
 
-        # Install patronus-nemo-gym-integrations from vendored copy (imported by app.py at runtime)
+        # Also install into driver venv (imported by app.py at runtime)
         uv pip install "$DEPS/patronus-nemo-gym-integrations[mcp]"
         ;;
     *)             echo "ERROR: Unknown algorithm '$ALGORITHM'. Supported: sft, grpo_wordle, grpo_codebase_exploration" >&2; exit 1 ;;

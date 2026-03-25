@@ -19,15 +19,17 @@ DEPS=patronus/scripts/envs/codebase_exploration/dependencies
 cp -r "$DEPS/resources_servers/patronus_mcp_agent"    "$NEMO_GYM/resources_servers/"
 cp -r "$DEPS/responses_api_agents/patronus_mcp_agent" "$NEMO_GYM/responses_api_agents/"
 cp -r "$DEPS/responses_api_models/vllm_model"         "$NEMO_GYM/responses_api_models/"
+cp -r "$DEPS/patronus-nemo-gym-integrations"           "$NEMO_GYM/"
 ```
 
-**All three directories are required:**
+**All four directories are required:**
 
 | Directory | Purpose |
 |-----------|---------|
 | `resources_servers/patronus_mcp_agent/` | Config YAML, placeholder server, task data (train: 20, val: 5 tasks — zero overlap) |
 | `responses_api_agents/patronus_mcp_agent/` | Agent server that dispatches Docker containers via Ray |
 | `responses_api_models/vllm_model/` | vLLM model server config (defines `policy_model` referenced by the agent) |
+| `patronus-nemo-gym-integrations/` | Vendored Python package (agent's `requirements.txt` uses relative path `../../patronus-nemo-gym-integrations`) |
 
 The config YAML (`patronus_mcp_agent.yaml`) defines two server blocks in a single file — the resources server (placeholder) and the agent server (dispatches Docker containers). Each block's `entrypoint: app.py` resolves relative to its server type directory. No additional `config_paths` entry is needed because both blocks are in the same YAML.
 
