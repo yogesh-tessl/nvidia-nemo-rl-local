@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import asyncio
+import itertools
 import os
 import sys
 from asyncio import Semaphore
@@ -91,6 +92,7 @@ def runner_ray_remote(
 class PatronusMCPAgent(SimpleResponsesAPIAgent):
     config: PatronusMCPAgentConfig
     sem: Semaphore | None = None
+    _url_cycle: itertools.cycle | None = None
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     def model_post_init(self, __context: Any) -> None:
@@ -127,7 +129,17 @@ class PatronusMCPAgent(SimpleResponsesAPIAgent):
 
             # Use the upstream model API directly (not the NeMo-Gym model server proxy)
             # because the external library's tool schemas may not pass the proxy's strict validation.
-            policy_base_url = global_config_dict.get("policy_base_url", "")
+            # NeMo RL sets policy_base_url as a list of URLs (one per DP vLLM instance).
+            # Round-robin across instances so multi-GPU setups get load distribution.
+            policy_base_urls = global_config_dict.get("policy_base_url", "")
+            if isinstance(policy_base_urls, (list, tuple)):
+                if self._url_cycle is None:
+                    self._url_cycle = itertools.cycle(
+                        [str(u) for u in policy_base_urls]
+                    )
+                policy_base_url = next(self._url_cycle)
+            else:
+                policy_base_url = str(policy_base_urls)
             api_key = global_config_dict.get("policy_api_key", "") or os.getenv(
                 "OPENAI_API_KEY", ""
             )
