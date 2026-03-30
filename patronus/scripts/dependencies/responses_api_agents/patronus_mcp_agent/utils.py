@@ -16,9 +16,12 @@ import time
 from typing import Any
 from uuid import uuid4
 
+from nemo_gym.openai_utils import (
+    NeMoGymMessage,
+    NeMoGymResponseOutputMessageForTraining,
+    NeMoGymResponseOutputText,
+)
 from openai.types.responses.response_input_text_param import ResponseInputTextParam
-
-from nemo_gym.openai_utils import NeMoGymMessage, NeMoGymResponseOutputMessageForTraining, NeMoGymResponseOutputText
 
 
 def get_default_response_object() -> dict[str, Any]:

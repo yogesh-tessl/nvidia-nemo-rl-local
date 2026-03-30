@@ -64,7 +64,7 @@ case "$ALGORITHM" in
     #     ENTRY="patronus/scripts/envs/codebase_exploration/run_grpo_codebase_exploration.py"
     #
     #     NEMO_GYM=3rdparty/Gym-workspace/Gym
-    #     DEPS=patronus/scripts/envs/codebase_exploration/dependencies
+    #     DEPS=patronus/scripts/dependencies
     #     cp -r "$DEPS/resources_servers/patronus_mcp_agent"  "$NEMO_GYM/resources_servers/"
     #     cp -r "$DEPS/responses_api_agents/patronus_mcp_agent" "$NEMO_GYM/responses_api_agents/"
     #     cp -r "$DEPS/responses_api_models/vllm_model"       "$NEMO_GYM/responses_api_models/"
@@ -72,7 +72,19 @@ case "$ALGORITHM" in
     #
     #     uv pip install "$DEPS/patronus-nemo-gym-integrations[mcp]"
     #     ;;
-    *)             echo "ERROR: Unknown algorithm '$ALGORITHM'. Supported: sft, grpo_wordle" >&2; exit 1 ;;
+    grpo_dialog)
+        ENTRY="patronus/scripts/envs/dialog/run_grpo_dialog.py"
+
+        NEMO_GYM=3rdparty/Gym-workspace/Gym
+        DEPS=patronus/scripts/dependencies
+        cp -r "$DEPS/resources_servers/patronus_dialog"        "$NEMO_GYM/resources_servers/"
+        cp -r "$DEPS/responses_api_agents/patronus_dialog_agent" "$NEMO_GYM/responses_api_agents/"
+        cp -r "$DEPS/responses_api_models/vllm_model"          "$NEMO_GYM/responses_api_models/"
+        cp -r "$DEPS/patronus-nemo-gym-integrations"            "$NEMO_GYM/"
+
+        uv pip install "$DEPS/patronus-nemo-gym-integrations"
+        ;;
+    *)             echo "ERROR: Unknown algorithm '$ALGORITHM'. Supported: sft, grpo_wordle, grpo_dialog" >&2; exit 1 ;;
 esac
 
 cd /opt/nemo-rl

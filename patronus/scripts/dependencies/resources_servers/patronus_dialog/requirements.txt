@@ -1,0 +1,3 @@
+-e nemo-gym[dev] @ ../../
+vendor/patronus_gym_rewards-0.2.3-py3-none-any.whl
+vendor/gym_dialog_core-0.1.0-py3-none-any.whl

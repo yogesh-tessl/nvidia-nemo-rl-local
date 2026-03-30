@@ -20,8 +20,6 @@ from uuid import uuid4
 
 from aiohttp.client_exceptions import ClientResponseError
 from fastapi import Request
-from pydantic import BaseModel, Field
-
 from nemo_gym.base_responses_api_model import (
     BaseResponsesAPIModelConfig,
     Body,
@@ -56,6 +54,7 @@ from nemo_gym.openai_utils import (
     TokenIDLogProbMixin,
 )
 from nemo_gym.server_utils import SESSION_ID_KEY, is_nemo_gym_fastapi_worker
+from pydantic import BaseModel, Field
 
 
 class VLLMModelConfig(BaseResponsesAPIModelConfig):
@@ -102,11 +101,15 @@ class VLLMModel(SimpleResponsesAPIModel):
         self, request: Request, body: NeMoGymResponseCreateParamsNonStreaming = Body()
     ) -> NeMoGymResponse:
         # Response Create Params -> Chat Completion Create Params
-        chat_completion_create_params = self._converter.responses_to_chat_completion_create_params(body)
+        chat_completion_create_params = (
+            self._converter.responses_to_chat_completion_create_params(body)
+        )
         body.model = self.config.model
 
         # Chat Completion Create Params -> Chat Completion
-        chat_completion_response = await self.chat_completions(request, chat_completion_create_params)
+        chat_completion_response = await self.chat_completions(
+            request, chat_completion_create_params
+        )
 
         choice = chat_completion_response.choices[0]
 
@@ -138,11 +141,15 @@ class VLLMModel(SimpleResponsesAPIModel):
             metadata=body.metadata,
             instructions=body.instructions,
             user=body.user,
-            incomplete_details={"reason": "max_output_tokens"} if choice.finish_reason == "length" else None,
+            incomplete_details={"reason": "max_output_tokens"}
+            if choice.finish_reason == "length"
+            else None,
         )
 
     async def chat_completions(
-        self, request: Request, body: NeMoGymChatCompletionCreateParamsNonStreaming = Body()
+        self,
+        request: Request,
+        body: NeMoGymChatCompletionCreateParamsNonStreaming = Body(),
     ) -> NeMoGymChatCompletion:
         if self.config.replace_developer_role_with_system:
             for message in body.messages:
@@ -153,7 +160,9 @@ class VLLMModel(SimpleResponsesAPIModel):
         body_dict["model"] = self.config.model
 
         if self.config.chat_template_kwargs:
-            body_dict["chat_template_kwargs"] = deepcopy(self.config.chat_template_kwargs)
+            body_dict["chat_template_kwargs"] = deepcopy(
+                self.config.chat_template_kwargs
+            )
 
         session_id = request.session[SESSION_ID_KEY]
         if session_id not in self._session_id_to_client:
@@ -179,20 +188,27 @@ class VLLMModel(SimpleResponsesAPIModel):
 
         if self.config.uses_reasoning_parser:
             for message_dict in body_dict["messages"]:
-                if message_dict.get("role") != "assistant" or "content" not in message_dict:
+                if (
+                    message_dict.get("role") != "assistant"
+                    or "content" not in message_dict
+                ):
                     continue
 
                 content = message_dict["content"]
                 if isinstance(content, str):
-                    reasoning_matches, remaining_content = self._converter._extract_reasoning_from_content(content)
+                    reasoning_matches, remaining_content = (
+                        self._converter._extract_reasoning_from_content(content)
+                    )
                     message_dict["content"] = remaining_content
                     if reasoning_matches:
                         message_dict["reasoning_content"] = reasoning_matches[0]
                 elif isinstance(content, list):
                     reasoning_content = None
                     for content_item_dict in content:
-                        reasoning_matches, remaining_content = self._converter._extract_reasoning_from_content(
-                            content_item_dict["text"]
+                        reasoning_matches, remaining_content = (
+                            self._converter._extract_reasoning_from_content(
+                                content_item_dict["text"]
+                            )
                         )
                         assert reasoning_content is None or not reasoning_matches, (
                             f"Found multiple reasoning matches in a single assistant message content item list!\nMessage: {message_dict}"
@@ -228,7 +244,8 @@ class VLLMModel(SimpleResponsesAPIModel):
             result_content_str = e.response_content.decode()
 
             is_out_of_context_length = e.status == 400 and (
-                "context length" in result_content_str or "max_tokens" in result_content_str
+                "context length" in result_content_str
+                or "max_tokens" in result_content_str
             )
             if is_out_of_context_length:
                 return NeMoGymChatCompletion(
@@ -258,9 +275,10 @@ class VLLMModel(SimpleResponsesAPIModel):
                 choice_dict["message"].pop("reasoning_content")
 
                 # We wrap this here in think tags for Gym's sake and to return a valid OpenAI Chat Completions response.
-                choice_dict["message"]["content"] = self._converter._wrap_reasoning_in_think_tags(
-                    [reasoning_content]
-                ) + (choice_dict["message"]["content"] or "")
+                choice_dict["message"]["content"] = (
+                    self._converter._wrap_reasoning_in_think_tags([reasoning_content])
+                    + (choice_dict["message"]["content"] or "")
+                )
         else:
             assert not choice_dict["message"].get("reasoning_content"), (
                 "Please do not use a reasoning parser in vLLM! There is one source of truth for handling data (including reasoning), which is NeMo Gym!"
@@ -274,7 +292,9 @@ class VLLMModel(SimpleResponsesAPIModel):
             START TODO remove this when NeMo RL upgrades to vLLM 0.10.2 support for prompt token ids
             """
             # Looks like `"token_id:151667"`
-            generation_token_ids = [log_prob["token"].removeprefix("token_id:") for log_prob in log_probs]
+            generation_token_ids = [
+                log_prob["token"].removeprefix("token_id:") for log_prob in log_probs
+            ]
 
             # The tokenize endpoint doesn't accept any sampling parameters
             # The only relevant params are model, messages, and tools.
@@ -318,7 +338,9 @@ class VLLMConverterResponsesToChatCompletionsState(BaseModel):
     # We are mapping from Response input items to chat completions messages, which is many to one.
     # Our state will accumulate the reasoning, chat, and tool calls for assistant messages.
     content_buffer: str = ""  # Buffer for reasoning and chat
-    tool_calls_buffer: List[NeMoGymChatCompletionMessageToolCallParam] = Field(default_factory=list)
+    tool_calls_buffer: List[NeMoGymChatCompletionMessageToolCallParam] = Field(
+        default_factory=list
+    )
 
     # Will only be populated if return_token_id_information is True.
     token_information: Optional[TokenIDLogProbMixin] = None
@@ -442,7 +464,9 @@ class VLLMConverter(BaseModel):
                 tool_dict = tool_dict.copy()
                 tool_dict.pop("type", None)
                 responses_create_params["tools"].append(
-                    NeMoGymChatCompletionToolParam(type="function", function=NeMoGymFunctionDefinition(**tool_dict))
+                    NeMoGymChatCompletionToolParam(
+                        type="function", function=NeMoGymFunctionDefinition(**tool_dict)
+                    )
                 )
 
         chat_completion_create_params = NeMoGymChatCompletionCreateParamsNonStreaming(
@@ -480,14 +504,18 @@ class VLLMConverter(BaseModel):
                     case "input_text":
                         part_param["type"] = "text"
                     case _:
-                        raise NotImplementedError(f"Unsupported part param type: {part_param['type']}")
+                        raise NotImplementedError(
+                            f"Unsupported part param type: {part_param['type']}"
+                        )
 
         match m["role"]:
             case "assistant":
                 # Handle reasoning
                 final_content = ""
                 if isinstance(m["content"], list):
-                    content_str = "".join([part.get("text", "") for part in m["content"]])
+                    content_str = "".join(
+                        [part.get("text", "") for part in m["content"]]
+                    )
                     final_content += content_str
                 elif isinstance(m["content"], str):
                     final_content += m["content"]
@@ -524,7 +552,9 @@ class VLLMConverter(BaseModel):
                     )
                 ]
             case _:  # pragma: no cover
-                raise NotImplementedError(f"Unrecognized role for message: `{m['role']}`")
+                raise NotImplementedError(
+                    f"Unrecognized role for message: `{m['role']}`"
+                )
 
         state.messages.extend(converted)
 
@@ -533,8 +563,7 @@ class VLLMConverter(BaseModel):
         m: dict,
         state: VLLMConverterResponsesToChatCompletionsState,
     ) -> None:
-        """
-        Collects text from 'reasoning' messages in responses api and appends it to a buffer.
+        """Collects text from 'reasoning' messages in responses api and appends it to a buffer.
 
         This is done to group together one (or multiple) reasoning message(s) into a single,
         cohesive block, later prepending it to a subsequent assistant message.
@@ -564,7 +593,9 @@ class VLLMConverter(BaseModel):
     # Chat Completion to Response
     # =======================================================
 
-    def postprocess_chat_response(self, choice: NeMoGymChoice) -> List[NeMoGymResponseOutputItem]:
+    def postprocess_chat_response(
+        self, choice: NeMoGymChoice
+    ) -> List[NeMoGymResponseOutputItem]:
         raw_message = choice.message.model_dump()
         response_output = []
 
@@ -575,7 +606,8 @@ class VLLMConverter(BaseModel):
                 id=f"rs_{uuid4().hex}",
                 type="reasoning",
                 summary=[
-                    NeMoGymSummary(text=reasoning_text, type="summary_text") for reasoning_text in reasoning_matches
+                    NeMoGymSummary(text=reasoning_text, type="summary_text")
+                    for reasoning_text in reasoning_matches
                 ],
                 status="completed",
             )

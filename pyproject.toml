@@ -375,6 +375,9 @@ omit = ["/tmp/*"]
 [tool.coverage.paths]
 source = ["nemo_rl/", "/opt/nemo-rl/nemo_rl/"]
 
+[tool.ruff]
+extend-exclude = ["patronus/scripts/dependencies"]
+
 [tool.ruff.lint]
 # Enable all `pydocstyle` rules, limiting to those that adhere to the
 # Google convention via `convention = "google"`, below.

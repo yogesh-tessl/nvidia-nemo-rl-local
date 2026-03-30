@@ -139,7 +139,9 @@ def setup_data(tokenizer: AutoTokenizer, data_config: DataConfig):
     val_dataset = None
     if len(val_data_list) > 0:
         if any(isinstance(d, PreservingDataset) for d in val_data_list):
-            merged_val_data = PreservingDataset([item for d in val_data_list for item in d])
+            merged_val_data = PreservingDataset(
+                [item for d in val_data_list for item in d]
+            )
         else:
             merged_val_data = concatenate_datasets(val_data_list)
         val_dataset = AllTaskProcessedDataset(
