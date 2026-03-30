@@ -96,13 +96,13 @@ data:
     # S3 URIs — rewritten to mount paths by kubeflow-entrypoint.sh
     # Override at runtime via config_overrides: data.train.data_path=/mnt/s3/.../train.jsonl
     dataset_name: openai_format
-    data_path: "patronus/data/landing/wordle_10_examples/algorithm=sft/with_tools=true/source_type=model_dump/train.jsonl"
+    data_path: "patronus/scripts/algorithms/sft/data/landing/wordle_10_examples/algorithm=sft/with_tools=true/source_type=model_dump/train.jsonl"
     chat_key: messages
     tool_key: tools
     use_preserving_dataset: true
   validation:
     dataset_name: openai_format
-    data_path: "patronus/data/landing/wordle_10_examples/algorithm=sft/with_tools=true/source_type=model_dump/test.jsonl"
+    data_path: "patronus/scripts/algorithms/sft/data/landing/wordle_10_examples/algorithm=sft/with_tools=true/source_type=model_dump/test.jsonl"
     chat_key: messages
     tool_key: tools
     use_preserving_dataset: true
