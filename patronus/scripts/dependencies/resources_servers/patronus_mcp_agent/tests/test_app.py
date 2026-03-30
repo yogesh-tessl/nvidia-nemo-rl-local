@@ -12,30 +12,23 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-from fastapi import FastAPI
+from unittest.mock import MagicMock
 
-from nemo_gym.base_resources_server import (
-    BaseResourcesServerConfig,
-    BaseVerifyRequest,
-    BaseVerifyResponse,
-    SimpleResourcesServer,
+from nemo_gym.server_utils import ServerClient
+from resources_servers.patronus_mcp_agent.app import (
+    PatronusMCPResourcesServer,
+    PatronusMCPResourcesServerConfig,
 )
 
 
-class PatronusMCPResourcesServerConfig(BaseResourcesServerConfig):
-    pass
-
-
-class PatronusMCPResourcesServer(SimpleResourcesServer):
-    config: PatronusMCPResourcesServerConfig
-
-    def setup_webserver(self) -> FastAPI:
-        app = super().setup_webserver()
-        return app
-
-    async def verify(self, body: BaseVerifyRequest) -> BaseVerifyResponse:
-        return BaseVerifyResponse(**body.model_dump(), reward=1.0)
-
-
-if __name__ == "__main__":
-    PatronusMCPResourcesServer.run_webserver()
+class TestApp:
+    def test_sanity(self) -> None:
+        config = PatronusMCPResourcesServerConfig(
+            name="patronus_mcp_agent",
+            host="0.0.0.0",
+            port=8080,
+            entrypoint="",
+        )
+        PatronusMCPResourcesServer(
+            config=config, server_client=MagicMock(spec=ServerClient)
+        )

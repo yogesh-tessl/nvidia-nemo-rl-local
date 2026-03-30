@@ -23,12 +23,12 @@ from nemo_rl.environments.interfaces import (
 # Source: patronus-gym/envs/wordle/wordle_core/rewards.py
 # ---------------------------------------------------------------------------
 GAME_SCORE_TABLE: dict[int, float] = {
-    1: 0.5,   # Pure luck, no skill signal
-    2: 0.8,   # Impressive but partly lucky
-    3: 1.0,   # Near-optimal play
-    4: 0.7,   # Solid but below optimal
-    5: 0.4,   # Scraped by
-    6: 0.2,   # Barely made it
+    1: 0.5,  # Pure luck, no skill signal
+    2: 0.8,  # Impressive but partly lucky
+    3: 1.0,  # Near-optimal play
+    4: 0.7,  # Solid but below optimal
+    5: 0.4,  # Scraped by
+    6: 0.2,  # Barely made it
 }
 
 
@@ -143,8 +143,9 @@ class WordleRunner:
         Optional[WordleMetadata],
         Optional[list[str]],
     ]:
-        """Process a single Wordle turn. Returns the standard 6-tuple:
+        """Process a single Wordle turn.
 
+        Returns the standard 6-tuple:
         (observation, reward, terminated, next_stop_strings, next_metadata, answers)
         """
         secret_word = metadata["secret_word"]
@@ -351,9 +352,7 @@ class WordleEnv(EnvironmentInterface[WordleMetadata]):
             else 0.0
         )
         avg_reward = (
-            final_rewards.float().mean().item()
-            if len(final_rewards) > 0
-            else 0.0
+            final_rewards.float().mean().item() if len(final_rewards) > 0 else 0.0
         )
         return batch, {
             "wordle_win_rate": win_rate,

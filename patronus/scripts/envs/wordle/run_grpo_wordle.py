@@ -16,6 +16,12 @@ from omegaconf import OmegaConf
 from torch.utils.data import IterableDataset
 from transformers import AutoTokenizer
 
+# Import from the co-located environment module
+from wordle_env import (
+    WordleEnv,
+    WordleGameLogic,
+)
+
 from nemo_rl.algorithms.grpo import MasterConfig, grpo_train, setup
 from nemo_rl.algorithms.utils import get_tokenizer, set_seed
 from nemo_rl.data.interfaces import DatumSpec, LLMMessageLogType
@@ -27,14 +33,6 @@ from nemo_rl.utils.config import (
     register_omegaconf_resolvers,
 )
 from nemo_rl.utils.logger import get_next_experiment_dir
-
-# Import from the co-located environment module
-from wordle_env import (
-    WordleEnv,
-    WordleGameLogic,
-    WordleMetadata,
-)
-
 
 SYSTEM_PROMPT = (
     "You are playing Wordle. Your goal is to guess a secret 5-letter English word.\n"
@@ -228,7 +226,9 @@ def main():
     config["logger"]["log_dir"] = get_next_experiment_dir(config["logger"]["log_dir"])
     print(f"Using log directory: {config['logger']['log_dir']}")
     if config["checkpointing"]["enabled"]:
-        print(f"Using checkpoint directory: {config['checkpointing']['checkpoint_dir']}")
+        print(
+            f"Using checkpoint directory: {config['checkpointing']['checkpoint_dir']}"
+        )
 
     init_ray()
     set_seed(config["grpo"]["seed"])

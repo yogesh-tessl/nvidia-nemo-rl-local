@@ -54,10 +54,20 @@ def _deep_set(d: dict, dotted_key: str, value: str) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Apply overrides to NeMo RL config and extract mount paths")
-    parser.add_argument("--config-path", required=True, help="Path to input YAML config file")
-    parser.add_argument("--output-path", required=True, help="Path to write prepared config")
-    parser.add_argument("--env-output", default="/tmp/mount_paths.env", help="Path to write mount paths env file")
+    parser = argparse.ArgumentParser(
+        description="Apply overrides to NeMo RL config and extract mount paths"
+    )
+    parser.add_argument(
+        "--config-path", required=True, help="Path to input YAML config file"
+    )
+    parser.add_argument(
+        "--output-path", required=True, help="Path to write prepared config"
+    )
+    parser.add_argument(
+        "--env-output",
+        default="/tmp/mount_paths.env",
+        help="Path to write mount paths env file",
+    )
     parser.add_argument(
         "--override",
         action="append",
@@ -93,17 +103,25 @@ def main() -> int:
 
     # Extract key paths from the final config for logging and env output.
     checkpoint_mount = _deep_get(config, "checkpointing.checkpoint_dir")
-    log_dir_mount = os.path.dirname(checkpoint_mount) + "/logs" if checkpoint_mount else ""
+    log_dir_mount = (
+        os.path.dirname(checkpoint_mount) + "/logs" if checkpoint_mount else ""
+    )
 
     print("=== Config paths ===")
-    print(f"  data.train.data_path:          {_deep_get(config, 'data.train.data_path')}")
-    print(f"  data.validation.data_path:     {_deep_get(config, 'data.validation.data_path')}")
+    print(
+        f"  data.train.data_path:          {_deep_get(config, 'data.train.data_path')}"
+    )
+    print(
+        f"  data.validation.data_path:     {_deep_get(config, 'data.validation.data_path')}"
+    )
     print(f"  checkpointing.checkpoint_dir:  {checkpoint_mount}")
     print(f"  logger.log_dir:                {log_dir_mount}")
     print("====================")
 
     if not checkpoint_mount:
-        print("ERROR: checkpointing.checkpoint_dir not found in config", file=sys.stderr)
+        print(
+            "ERROR: checkpointing.checkpoint_dir not found in config", file=sys.stderr
+        )
         return 1
 
     modified = yaml.dump(config, default_flow_style=False, sort_keys=False, width=200)

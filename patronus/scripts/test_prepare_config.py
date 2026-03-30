@@ -37,14 +37,25 @@ SAMPLE_CONFIG = textwrap.dedent("""\
 """)
 
 
-def _run(tmp_path: Path, config_text: str, overrides: list[str] | None = None) -> tuple[dict, dict[str, str], int]:
+def _run(
+    tmp_path: Path, config_text: str, overrides: list[str] | None = None
+) -> tuple[dict, dict[str, str], int]:
     """Run prepare-config.py and return (output_config, env_vars, returncode)."""
     config_path = tmp_path / "config.yaml"
     output_path = tmp_path / "output.yaml"
     env_path = tmp_path / "mount_paths.env"
     config_path.write_text(config_text)
 
-    cmd = ["python3", str(SCRIPT), "--config-path", str(config_path), "--output-path", str(output_path), "--env-output", str(env_path)]
+    cmd = [
+        "python3",
+        str(SCRIPT),
+        "--config-path",
+        str(config_path),
+        "--output-path",
+        str(output_path),
+        "--env-output",
+        str(env_path),
+    ]
     for ov in overrides or []:
         cmd += ["--override", ov]
 
@@ -75,10 +86,14 @@ def test_passthrough_no_overrides(tmp_path: Path):
 
 def test_overrides_applied(tmp_path: Path):
     """Overrides replace values using dotted key paths."""
-    config, env, rc = _run(tmp_path, SAMPLE_CONFIG, [
-        "data.train.data_path=/mnt/data/new_train.jsonl",
-        "checkpointing.checkpoint_dir=/mnt/data/ckpt/run-2",
-    ])
+    config, env, rc = _run(
+        tmp_path,
+        SAMPLE_CONFIG,
+        [
+            "data.train.data_path=/mnt/data/new_train.jsonl",
+            "checkpointing.checkpoint_dir=/mnt/data/ckpt/run-2",
+        ],
+    )
     assert rc == 0
     assert config["data"]["train"]["data_path"] == "/mnt/data/new_train.jsonl"
     assert config["checkpointing"]["checkpoint_dir"] == "/mnt/data/ckpt/run-2"
@@ -88,9 +103,13 @@ def test_overrides_applied(tmp_path: Path):
 
 def test_override_creates_nested_keys(tmp_path: Path):
     """Overrides can create intermediate dicts that don't exist yet."""
-    config, _, rc = _run(tmp_path, SAMPLE_CONFIG, [
-        "new_section.nested.key=value123",
-    ])
+    config, _, rc = _run(
+        tmp_path,
+        SAMPLE_CONFIG,
+        [
+            "new_section.nested.key=value123",
+        ],
+    )
     assert rc == 0
     assert config["new_section"]["nested"]["key"] == "value123"
 

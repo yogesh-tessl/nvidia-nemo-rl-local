@@ -68,7 +68,9 @@ from nemo_rl.utils.logger import get_next_experiment_dir
 
 def parse_args() -> tuple[argparse.Namespace, list[str]]:
     """Parse command line arguments."""
-    parser = argparse.ArgumentParser(description="Run GRPO training on Codebase Exploration")
+    parser = argparse.ArgumentParser(
+        description="Run GRPO training on Codebase Exploration"
+    )
     parser.add_argument(
         "--config", type=str, default=None, help="Path to YAML config file"
     )
