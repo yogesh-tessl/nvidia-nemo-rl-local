@@ -143,6 +143,7 @@ class PatronusDialogAgent(SimpleResponsesAPIAgent):
         conversation: list[dict],
         tools: list[dict] | None = None,
         cookies: Any = None,
+        sampling_params: dict[str, Any] | None = None,
     ) -> tuple[dict, Any]:
         """Call a model server with conversation context.
 
@@ -158,6 +159,8 @@ class PatronusDialogAgent(SimpleResponsesAPIAgent):
         }
         if tools:
             body["tools"] = tools
+        if sampling_params:
+            body.update(sampling_params)
 
         response = await self.server_client.post(
             server_name=model_server_name,
@@ -178,6 +181,7 @@ class PatronusDialogAgent(SimpleResponsesAPIAgent):
         all_outputs: list[dict],
         model_cookies: Any,
         resources_cookies: Any,
+        sampling_params: dict[str, Any] | None = None,
     ) -> tuple[str, list[dict], Any, Any]:
         """Run the assistant (policy) model turn, including any tool call loops.
 
@@ -190,6 +194,7 @@ class PatronusDialogAgent(SimpleResponsesAPIAgent):
                 conversation=conversation,
                 tools=tools,
                 cookies=model_cookies,
+                sampling_params=sampling_params,
             )
 
             output_items = response_json.get("output", [])
@@ -362,6 +367,11 @@ class PatronusDialogAgent(SimpleResponsesAPIAgent):
         max_turns = min(seed_data.get("max_turns", 50), self.config.max_turns)
         stop_token = self.config.stop_token
 
+        # Extract sampling params from the original request so model calls use
+        # the same temperature/top_p that NeMo RL's generation config expects.
+        rcp_dict = body.responses_create_params.model_dump(include={"temperature", "top_p"}, exclude_none=True)
+        sampling_params = rcp_dict or None
+
         logger.info(f"Dialog session seeded: tools={len(tools)}, max_turns={max_turns}")
 
         # 2. Conversation state
@@ -397,6 +407,7 @@ class PatronusDialogAgent(SimpleResponsesAPIAgent):
                 all_outputs=all_outputs,
                 model_cookies=assistant_model_cookies,
                 resources_cookies=resources_cookies,
+                sampling_params=sampling_params or None,
             )
 
             if assistant_text:
