@@ -12,11 +12,14 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import logging
 import re
 from copy import deepcopy
 from time import time
 from typing import Any, ClassVar, Dict, List, Optional, Tuple, Union
 from uuid import uuid4
+
+logger = logging.getLogger(__name__)
 
 from aiohttp.client_exceptions import ClientResponseError
 from fastapi import Request
@@ -242,6 +245,7 @@ class VLLMModel(SimpleResponsesAPIModel):
             4. https://github.com/vllm-project/vllm/blob/685c99ee77b4818dcdd15b30fe0e0eff0d5d22ec/vllm/sampling_params.py#L463
             """
             result_content_str = e.response_content.decode()
+            logger.error(f"Chat completion error (status={e.status}): {result_content_str}")
 
             is_out_of_context_length = e.status == 400 and (
                 "context length" in result_content_str
