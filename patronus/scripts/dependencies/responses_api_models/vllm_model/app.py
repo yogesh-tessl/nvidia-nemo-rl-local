@@ -292,34 +292,26 @@ class VLLMModel(SimpleResponsesAPIModel):
             log_probs = choice_dict["logprobs"]["content"]
             generation_log_probs = [log_prob["logprob"] for log_prob in log_probs]
 
-            """
-            START TODO remove this when NeMo RL upgrades to vLLM 0.10.2 support for prompt token ids
-            """
             # Looks like `"token_id:151667"`
             generation_token_ids = [
                 log_prob["token"].removeprefix("token_id:") for log_prob in log_probs
             ]
 
-            # The tokenize endpoint doesn't accept any sampling parameters
-            # The only relevant params are model, messages, and tools.
-            tokenize_body_dict = dict()
-            for key in ("model", "messages", "tools"):
-                if key in body_dict:
-                    tokenize_body_dict[key] = body_dict[key]
-
-            # The base url has /v1 at the end but vLLM's tokenize endpoint does not have v1, hence the ..
-            tokenize_response = await client.create_tokenize(**tokenize_body_dict)
-            """
-            END
-            """
+            # Use prompt_token_ids directly from vLLM response (requires vLLM >=0.10.2
+            # with return_tokens_as_token_ids=True at the serving level).
+            # The /tokenize fallback re-tokenizes restructured messages which produces
+            # different token IDs when the hermes tool parser moves <tool_call> tags
+            # into structured tool_calls.
+            prompt_token_ids = chat_completion_dict.get("prompt_token_ids")
+            if prompt_token_ids is None:
+                tokenize_body_dict = {k: body_dict[k] for k in ("model", "messages", "tools") if k in body_dict}
+                tokenize_response = await client.create_tokenize(**tokenize_body_dict)
+                prompt_token_ids = tokenize_response["tokens"]
 
             message_dict = choice_dict["message"]
             message_dict.update(
                 dict(
-                    # TODO add this when NeMo RL upgrades to vLLM 0.10.2 support for prompt token ids
-                    # prompt_token_ids=chat_completion_dict["prompt_token_ids"],
-                    prompt_token_ids=tokenize_response["tokens"],
-                    # generation_token_ids=choice_dict["token_ids"],
+                    prompt_token_ids=prompt_token_ids,
                     generation_token_ids=generation_token_ids,
                     generation_log_probs=generation_log_probs,
                 )
