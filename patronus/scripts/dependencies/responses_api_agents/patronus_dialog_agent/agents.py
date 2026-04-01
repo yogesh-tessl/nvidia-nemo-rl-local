@@ -172,10 +172,12 @@ class Agent(BaseAgent):
         model: ServerHandle,
         resources: ServerHandle,
         tool_schemas: list[ToolParam],
+        sampling_params: dict[str, Any] | None = None,
     ) -> None:
         self.model = model
         self.resources = resources
         self.tool_schemas = tool_schemas
+        self.sampling_params = sampling_params or {}
         self._history: list[NeMoGymResponseOutputItem] = [
             NeMoGymEasyInputMessage(role="developer", content=system_prompt),
         ]
@@ -202,6 +204,7 @@ class Agent(BaseAgent):
             body = NeMoGymResponseCreateParamsNonStreaming(
                 input=self._history,
                 tools=self.tool_schemas,
+                **self.sampling_params,
             )
             response = await self.model.post("/v1/responses", body, response_cls=NeMoGymResponse)
 
