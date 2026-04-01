@@ -20,6 +20,7 @@ dist/
 *.vscode/
 release_run*
 ckpts/
+mlruns/
 
 # Test
 coverage.json
@@ -50,3 +51,6 @@ code_snapshots*/
 # Runtime env
 *runtime_env.yaml
 !default_runtime_env.yaml
+
+# Claude Code review memory (local only)
+.claude/review-memory/
