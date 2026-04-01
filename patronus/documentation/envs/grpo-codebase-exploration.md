@@ -1,5 +1,7 @@
 # GRPO Training: Codebase Exploration Environment
 
+> **Status: DISABLED** — EKS nodes use containerd (no Docker daemon), and KFP v2 blocks privileged containers, so MCP sandbox containers cannot be spawned from within the training pod. The `grpo_codebase_exploration` algorithm is commented out in `run-training.sh`. This environment is available for **local development only** (requires Docker daemon on the host).
+
 This document explains how GRPO training works with the codebase-exploration environment, which uses Docker containers + MCP tool calling via the Patronus MCP agent. It covers the architecture, data format, reward flow, and how the model gets updated.
 
 **Related docs**: [Custom Environments](grpo-custom-environments.md) | [Wordle Walkthrough](grpo-wordle-walkthrough.md) | [GRPO Parameters](grpo-parameters.md)
@@ -39,7 +41,7 @@ The config YAML (`patronus_mcp_agent.yaml`) defines two server blocks in a singl
 
 **Docker image:** The gym sandbox image is hosted on ECR at `395512255123.dkr.ecr.us-east-1.amazonaws.com/rl/gym-codebase-exploration:latest`. Training nodes need ECR pull access (`aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 395512255123.dkr.ecr.us-east-1.amazonaws.com`). The `patronus/Dockerfile` copies `patronus/scripts/` as its final layer, so the `dependencies/` directory (including the vendored `patronus-nemo-gym-integrations` package) is included automatically. No Dockerfile or GitHub Actions workflow changes are needed.
 
-**Automated setup via `run-training.sh`:** When using the training wrapper (`--algorithm grpo_codebase_exploration`), the Gym workspace setup and `patronus-nemo-gym-integrations` installation are handled automatically — no manual `cp -r` needed. The manual steps above are only required for local development outside the wrapper.
+**Automated setup via `run-training.sh`:** When the `grpo_codebase_exploration` algorithm was active in `run-training.sh`, the Gym workspace setup and `patronus-nemo-gym-integrations` installation were handled automatically. Since this algorithm is currently **disabled** (see status notice above), the manual `cp -r` steps are required for local development.
 
 ## Architecture: How it Differs from Wordle
 
@@ -161,9 +163,12 @@ RAY_ENABLE_UV_RUN_RUNTIME_ENV=0 uv run python patronus/scripts/envs/codebase_exp
     --config patronus/scripts/envs/codebase_exploration/configs/grpo_codebase_exploration.yaml
 ```
 
-### Option 2: Via run-training.sh wrapper
+### Option 2: Via run-training.sh wrapper (currently disabled)
+
+The `grpo_codebase_exploration` algorithm is commented out in `run-training.sh` due to the EKS containerd limitation. To re-enable for local development, uncomment the relevant case block in `patronus/scripts/run-training.sh`.
 
 ```bash
+# Currently disabled — uncomment in run-training.sh first:
 patronus/scripts/run-training.sh \
     --algorithm grpo_codebase_exploration \
     --config patronus/scripts/envs/codebase_exploration/configs/grpo_codebase_exploration.yaml \

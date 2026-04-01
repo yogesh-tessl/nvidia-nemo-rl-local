@@ -26,6 +26,8 @@
 | **Unsloth** | Fast LoRA SFT/GRPO, single-GPU, simple setup | 1 GPU |
 | **NeMo RL** (new) | GRPO, SFT, DPO, RM, distillation, eval; FSDP2/TP/PP/CP; Ray multi-node | 1 GPU to thousands |
 
+**Supported algorithms via `run-training.sh`:** `sft`, `grpo_wordle`, `grpo_dialog`. The `grpo_codebase_exploration` algorithm is currently **disabled** (EKS nodes use containerd — no Docker daemon for MCP sandbox containers).
+
 ### Design Rationale
 
 The wrapper adds three things on top of NeMo RL's native config:

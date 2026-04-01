@@ -16,8 +16,10 @@ import json
 from typing import Any, Union
 from unittest.mock import AsyncMock, MagicMock
 
-import nemo_gym.server_utils
 from fastapi.testclient import TestClient
+from pytest import MonkeyPatch, mark
+
+import nemo_gym.server_utils
 from nemo_gym import PARENT_DIR
 from nemo_gym.openai_utils import (
     NeMoGymAsyncOpenAI,
@@ -51,12 +53,12 @@ from nemo_gym.openai_utils import (
     NeMoGymSummary,
 )
 from nemo_gym.server_utils import ServerClient
-from pytest import MonkeyPatch, mark
 from responses_api_models.vllm_model.app import (
     VLLMConverter,
     VLLMModel,
     VLLMModelConfig,
 )
+
 
 # Used for mocking created_at timestamp generation
 FIXED_TIME = 1691418000
@@ -103,9 +105,7 @@ PARAMETERIZE_DATA = [
                 NeMoGymChoice(
                     index=0,
                     finish_reason="stop",
-                    message=NeMoGymChatCompletionMessage(
-                        role="assistant", content="hi :) how are you?"
-                    ),
+                    message=NeMoGymChatCompletionMessage(role="assistant", content="hi :) how are you?"),
                 )
             ],
             created=FIXED_TIME,
@@ -159,9 +159,7 @@ PARAMETERIZE_DATA = [
                 NeMoGymChoice(
                     index=0,
                     finish_reason="stop",
-                    message=NeMoGymChatCompletionMessage(
-                        role="assistant", content="hi :) how are you?"
-                    ),
+                    message=NeMoGymChatCompletionMessage(role="assistant", content="hi :) how are you?"),
                 )
             ],
             created=FIXED_TIME,
@@ -214,9 +212,7 @@ PARAMETERIZE_DATA = [
                 NeMoGymChoice(
                     index=0,
                     finish_reason="stop",
-                    message=NeMoGymChatCompletionMessage(
-                        role="assistant", content="hi :) how are you?"
-                    ),
+                    message=NeMoGymChatCompletionMessage(role="assistant", content="hi :) how are you?"),
                 )
             ],
             created=FIXED_TIME,
@@ -265,11 +261,7 @@ PARAMETERIZE_DATA = [
         NeMoGymChatCompletionCreateParamsNonStreaming(
             messages=[
                 NeMoGymChatCompletionUserMessageParam(
-                    content=[
-                        NeMoGymChatCompletionContentPartTextParam(
-                            type="text", text="hello"
-                        )
-                    ],
+                    content=[NeMoGymChatCompletionContentPartTextParam(type="text", text="hello")],
                     role="user",
                 )
             ],
@@ -280,9 +272,7 @@ PARAMETERIZE_DATA = [
                 NeMoGymChoice(
                     index=0,
                     finish_reason="stop",
-                    message=NeMoGymChatCompletionMessage(
-                        role="assistant", content="hi :) how are you?"
-                    ),
+                    message=NeMoGymChatCompletionMessage(role="assistant", content="hi :) how are you?"),
                 )
             ],
             created=FIXED_TIME,
@@ -686,9 +676,7 @@ class TestApp:
 
         get_global_config_dict_mock = MagicMock()
         get_global_config_dict_mock.return_value = dict()
-        monkeypatch.setattr(
-            nemo_gym.server_utils, "get_global_config_dict", get_global_config_dict_mock
-        )
+        monkeypatch.setattr(nemo_gym.server_utils, "get_global_config_dict", get_global_config_dict_mock)
 
         return VLLMModel(config=config, server_client=MagicMock(spec=ServerClient))
 
@@ -739,19 +727,13 @@ class TestApp:
             NeMoGymEasyInputMessage(
                 type="message",
                 role="user",
-                content=[
-                    NeMoGymResponseInputText(
-                        text="Check my order status", type="input_text"
-                    )
-                ],
+                content=[NeMoGymResponseInputText(text="Check my order status", type="input_text")],
                 status="completed",
             ),
             NeMoGymEasyInputMessage(
                 type="message",
                 role="assistant",
-                content=[
-                    NeMoGymResponseInputText(text="Sure, one sec.", type="input_text")
-                ],
+                content=[NeMoGymResponseInputText(text="Sure, one sec.", type="input_text")],
                 status="completed",
             ),
         ]
@@ -836,12 +818,8 @@ class TestApp:
             mock_method,
         )
 
-        monkeypatch.setattr(
-            "responses_api_models.vllm_model.app.time", lambda: FIXED_TIME
-        )
-        monkeypatch.setattr(
-            "responses_api_models.vllm_model.app.uuid4", lambda: FakeUUID()
-        )
+        monkeypatch.setattr("responses_api_models.vllm_model.app.time", lambda: FIXED_TIME)
+        monkeypatch.setattr("responses_api_models.vllm_model.app.uuid4", lambda: FakeUUID())
 
         request_body = NeMoGymResponseCreateParamsNonStreaming(
             input=input_messages,
@@ -868,16 +846,12 @@ class TestApp:
             return [
                 (
                     i["role"],
-                    i["content"][0]["text"]
-                    if isinstance(i["content"], list)
-                    else i["content"],
+                    i["content"][0]["text"] if isinstance(i["content"], list) else i["content"],
                 )
                 for i in messages
             ]
 
-        assert _standardize([m.model_dump() for m in input_messages]) == _standardize(
-            called_args[1].messages
-        )
+        assert _standardize([m.model_dump() for m in input_messages]) == _standardize(called_args[1].messages)
 
         actual_sent_tools = [t["function"] for t in sent_tools]
         expected_sent_tools = [
@@ -894,7 +868,6 @@ class TestApp:
                     "required": ["order_id"],
                 },
                 "description": "Get the current status for a given order",
-                "strict": True,
             },
             {
                 "name": "get_delivery_date",
@@ -909,7 +882,6 @@ class TestApp:
                     "required": ["order_id"],
                 },
                 "description": "Get the estimated delivery date for a given order",
-                "strict": True,
             },
         ]
         assert expected_sent_tools == actual_sent_tools
@@ -962,19 +934,13 @@ class TestApp:
                 role="assistant",
                 status="completed",
                 content=[
-                    NeMoGymResponseOutputText(
-                        type="output_text", text="Hi, how can I help?", annotations=[]
-                    ),
+                    NeMoGymResponseOutputText(type="output_text", text="Hi, how can I help?", annotations=[]),
                 ],
             ),
             NeMoGymMessage(
                 type="message",
                 role="user",
-                content=[
-                    NeMoGymResponseInputText(
-                        type="input_text", text="What's the weather?"
-                    )
-                ],
+                content=[NeMoGymResponseInputText(type="input_text", text="What's the weather?")],
                 status="completed",
             ),
         ]
@@ -1020,12 +986,8 @@ class TestApp:
             "chat_completions",
             mock_method,
         )
-        monkeypatch.setattr(
-            "responses_api_models.vllm_model.app.time", lambda: FIXED_TIME
-        )
-        monkeypatch.setattr(
-            "responses_api_models.vllm_model.app.uuid4", lambda: FakeUUID()
-        )
+        monkeypatch.setattr("responses_api_models.vllm_model.app.time", lambda: FIXED_TIME)
+        monkeypatch.setattr("responses_api_models.vllm_model.app.uuid4", lambda: FakeUUID())
 
         request_body = NeMoGymResponseCreateParamsNonStreaming(
             input=input_messages,
@@ -1115,11 +1077,7 @@ class TestApp:
             NeMoGymMessage(
                 type="message",
                 role="user",
-                content=[
-                    NeMoGymResponseInputText(
-                        text="Hi, can you check my order?", type="input_text"
-                    )
-                ],
+                content=[NeMoGymResponseInputText(text="Hi, can you check my order?", type="input_text")],
                 status="completed",
             ),
             NeMoGymResponseReasoningItem(
@@ -1138,11 +1096,7 @@ class TestApp:
                 type="message",
                 role="assistant",
                 status="completed",
-                content=[
-                    NeMoGymResponseOutputText(
-                        text="Sure, one sec.", type="output_text", annotations=[]
-                    )
-                ],
+                content=[NeMoGymResponseOutputText(text="Sure, one sec.", type="output_text", annotations=[])],
             ),
             NeMoGymResponseOutputMessage(
                 id="msg_123",
@@ -1286,12 +1240,8 @@ class TestApp:
             "chat_completions",
             mock_method,
         )
-        monkeypatch.setattr(
-            "responses_api_models.vllm_model.app.time", lambda: FIXED_TIME
-        )
-        monkeypatch.setattr(
-            "responses_api_models.vllm_model.app.uuid4", lambda: FakeUUID()
-        )
+        monkeypatch.setattr("responses_api_models.vllm_model.app.time", lambda: FIXED_TIME)
+        monkeypatch.setattr("responses_api_models.vllm_model.app.uuid4", lambda: FakeUUID())
 
         request_body = NeMoGymResponseCreateParamsNonStreaming(
             input=input_messages,
@@ -1399,7 +1349,6 @@ class TestApp:
                     },
                     "required": ["order_id", "date"],
                 },
-                "strict": True,
             }
         ]
         assert expected_sent_tools == actual_sent_tools
@@ -1427,23 +1376,18 @@ class TestApp:
         mock_chat_completion: NeMoGymChatCompletion,
         expected_response: NeMoGymResponse,
     ):
-        """Test entire pipeline from api endpoint -> final output:
+        """
+        Test entire pipeline from api endpoint -> final output:
         Response Create Params -> Response
         """
         server = self._setup_server(monkeypatch)
         app = server.setup_webserver()
         client = TestClient(app)
 
-        monkeypatch.setattr(
-            "responses_api_models.vllm_model.app.uuid4", lambda: FakeUUID()
-        )
-        monkeypatch.setattr(
-            "responses_api_models.vllm_model.app.time", lambda: FIXED_TIME
-        )
+        monkeypatch.setattr("responses_api_models.vllm_model.app.uuid4", lambda: FakeUUID())
+        monkeypatch.setattr("responses_api_models.vllm_model.app.time", lambda: FIXED_TIME)
 
-        responses_create_params = NeMoGymResponseCreateParamsNonStreaming(
-            input=single_input
-        )
+        responses_create_params = NeMoGymResponseCreateParamsNonStreaming(input=single_input)
 
         monkeypatch.setattr(
             VLLMModel,
@@ -1482,16 +1426,15 @@ class TestApp:
         _,
         __,
     ):
-        """Tests conversion from api endpoint -> internal request schema
+        """
+        Tests conversion from api endpoint -> internal request schema
         Response Params -> Chat Completion Params
         """
         server = self._setup_server(monkeypatch)
         app = server.setup_webserver()
         client = TestClient(app)
 
-        responses_create_params = NeMoGymResponseCreateParamsNonStreaming(
-            input=single_input
-        )
+        responses_create_params = NeMoGymResponseCreateParamsNonStreaming(input=single_input)
 
         captured_params: dict[str, Any] = {}
 
@@ -1505,9 +1448,7 @@ class TestApp:
                     NeMoGymChoice(
                         index=0,
                         finish_reason="stop",
-                        message=NeMoGymChatCompletionMessage(
-                            role="assistant", content="some response"
-                        ),
+                        message=NeMoGymChatCompletionMessage(role="assistant", content="some response"),
                     )
                 ],
                 created=123,
@@ -1564,11 +1505,7 @@ class TestApp:
             NeMoGymEasyInputMessage(
                 type="message",
                 role="user",
-                content=[
-                    NeMoGymResponseInputText(
-                        text="Check my order status", type="input_text"
-                    )
-                ],
+                content=[NeMoGymResponseInputText(text="Check my order status", type="input_text")],
                 status="completed",
             ),
         ]
@@ -1697,11 +1634,7 @@ class TestApp:
             NeMoGymEasyInputMessage(
                 type="message",
                 role="user",
-                content=[
-                    NeMoGymResponseInputText(
-                        text="Check my order status", type="input_text"
-                    )
-                ],
+                content=[NeMoGymResponseInputText(text="Check my order status", type="input_text")],
                 status="completed",
             ),
             NeMoGymResponseReasoningItem(
@@ -1718,9 +1651,7 @@ class TestApp:
             NeMoGymEasyInputMessage(
                 type="message",
                 role="assistant",
-                content=[
-                    NeMoGymResponseInputText(text="Sure, one sec.", type="input_text")
-                ],
+                content=[NeMoGymResponseInputText(text="Sure, one sec.", type="input_text")],
                 status="completed",
             ),
             NeMoGymEasyInputMessage(
@@ -1732,11 +1663,7 @@ class TestApp:
             NeMoGymEasyInputMessage(
                 type="message",
                 role="assistant",
-                content=[
-                    NeMoGymResponseInputText(
-                        text="I'm still checking", type="input_text"
-                    )
-                ],
+                content=[NeMoGymResponseInputText(text="I'm still checking", type="input_text")],
                 status="completed",
             ),
             NeMoGymEasyInputMessage(
@@ -1840,12 +1767,8 @@ class TestApp:
             mock_method,
         )
 
-        monkeypatch.setattr(
-            "responses_api_models.vllm_model.app.time", lambda: FIXED_TIME
-        )
-        monkeypatch.setattr(
-            "responses_api_models.vllm_model.app.uuid4", lambda: FakeUUID()
-        )
+        monkeypatch.setattr("responses_api_models.vllm_model.app.time", lambda: FIXED_TIME)
+        monkeypatch.setattr("responses_api_models.vllm_model.app.uuid4", lambda: FakeUUID())
 
         request_body = NeMoGymResponseCreateParamsNonStreaming(
             input=input_messages,
@@ -1864,15 +1787,13 @@ class TestApp:
         assert data == expected_dict
 
         expected_messages = [
-            {
-                "content": [{"text": "Check my order status", "type": "text"}],
-                "role": "user",
-            },
+            {"content": [{"text": "Check my order status", "type": "text"}], "role": "user"},
             {
                 "role": "assistant",
                 "content": "Sure, one sec.",
                 "tool_calls": [],
                 "reasoning_content": "First reasoning item",
+                "reasoning": "First reasoning item",
             },
             {"content": [{"text": "cool", "type": "text"}], "role": "user"},
             {
@@ -1960,15 +1881,13 @@ class TestApp:
         assert data == expected_dict
 
         expected_messages = [
-            {
-                "content": [{"text": "Check my order status", "type": "text"}],
-                "role": "user",
-            },
+            {"content": [{"text": "Check my order status", "type": "text"}], "role": "user"},
             {
                 "role": "assistant",
                 "content": "Sure, one sec.",
                 "tool_calls": [],
                 "reasoning_content": "First reasoning item",
+                "reasoning": "First reasoning item",
             },
             {"content": [{"text": "cool", "type": "text"}], "role": "user"},
             {
@@ -1983,22 +1902,17 @@ class TestApp:
                 "tool_calls": [
                     {
                         "id": "call_123",
-                        "function": {
-                            "arguments": '{"order_id": "123"}',
-                            "name": "get_order_status",
-                        },
+                        "function": {"arguments": '{"order_id": "123"}', "name": "get_order_status"},
                         "type": "function",
                     },
                     {
                         "id": "call_234",
-                        "function": {
-                            "arguments": '{"order_id": "234"}',
-                            "name": "get_delivery_date",
-                        },
+                        "function": {"arguments": '{"order_id": "234"}', "name": "get_delivery_date"},
                         "type": "function",
                     },
                 ],
                 "reasoning_content": "Gathering order status and delivery info...",
+                "reasoning": "Gathering order status and delivery info...",
             },
             {"content": [{"text": "user", "type": "text"}], "role": "user"},
         ]
@@ -2082,15 +1996,13 @@ class TestApp:
         assert data == expected_dict
 
         expected_messages = [
-            {
-                "content": [{"text": "Check my order status", "type": "text"}],
-                "role": "user",
-            },
+            {"content": [{"text": "Check my order status", "type": "text"}], "role": "user"},
             {
                 "role": "assistant",
                 "content": "Sure, one sec.",
                 "tool_calls": [],
                 "reasoning_content": "First reasoning item",
+                "reasoning": "First reasoning item",
             },
             {"content": [{"text": "cool", "type": "text"}], "role": "user"},
             {
@@ -2105,22 +2017,17 @@ class TestApp:
                 "tool_calls": [
                     {
                         "id": "call_123",
-                        "function": {
-                            "arguments": '{"order_id": "123"}',
-                            "name": "get_order_status",
-                        },
+                        "function": {"arguments": '{"order_id": "123"}', "name": "get_order_status"},
                         "type": "function",
                     },
                     {
                         "id": "call_234",
-                        "function": {
-                            "arguments": '{"order_id": "234"}',
-                            "name": "get_delivery_date",
-                        },
+                        "function": {"arguments": '{"order_id": "234"}', "name": "get_delivery_date"},
                         "type": "function",
                     },
                 ],
                 "reasoning_content": "Gathering order status and delivery info...",
+                "reasoning": "Gathering order status and delivery info...",
             },
             {"content": [{"text": "user", "type": "text"}], "role": "user"},
             {
@@ -2128,6 +2035,464 @@ class TestApp:
                 "content": "",
                 "tool_calls": [],
                 "reasoning_content": "None content test",
+                "reasoning": "None content test",
+            },
+            {"content": [{"text": "user", "type": "text"}], "role": "user"},
+        ]
+        actual_messages = mock_method.call_args.kwargs["messages"]
+        assert expected_messages == actual_messages
+
+    def test_responses_reasoning_parser_reasoning(self, monkeypatch: MonkeyPatch):
+        # See the TODO wrt reasoning_content in vllm_model/app.py
+        server = self._setup_server(monkeypatch)
+        server.config.uses_reasoning_parser = True
+
+        app = server.setup_webserver()
+        client = TestClient(app)
+
+        # START: First turn
+        mock_chat_completion = NeMoGymChatCompletion(
+            id="chtcmpl-123",
+            object="chat.completion",
+            created=FIXED_TIME,
+            model="dummy_model",
+            choices=[
+                NeMoGymChoice(
+                    index=0,
+                    finish_reason="tool_calls",
+                    message=NeMoGymChatCompletionMessage(
+                        role="assistant",
+                        content=" hello hello",
+                        tool_calls=[
+                            NeMoGymChatCompletionMessageToolCall(
+                                id="call_123",
+                                function=NeMoGymFunction(
+                                    name="get_order_status",
+                                    arguments='{"order_id": "123"}',
+                                ),
+                                type="function",
+                            ),
+                            NeMoGymChatCompletionMessageToolCall(
+                                id="call_234",
+                                function=NeMoGymFunction(
+                                    name="get_delivery_date",
+                                    arguments='{"order_id": "234"}',
+                                ),
+                                type="function",
+                            ),
+                        ],
+                        reasoning="Gathering order status and delivery info...",
+                    ),
+                )
+            ],
+        )
+
+        input_messages = [
+            NeMoGymEasyInputMessage(
+                type="message",
+                role="user",
+                content=[NeMoGymResponseInputText(text="Check my order status", type="input_text")],
+                status="completed",
+            ),
+            NeMoGymResponseReasoningItem(
+                id="rs_123",
+                status="completed",
+                type="reasoning",
+                summary=[
+                    NeMoGymSummary(
+                        type="summary_text",
+                        text="First reasoning item",
+                    )
+                ],
+            ),
+            NeMoGymEasyInputMessage(
+                type="message",
+                role="assistant",
+                content=[NeMoGymResponseInputText(text="Sure, one sec.", type="input_text")],
+                status="completed",
+            ),
+            NeMoGymEasyInputMessage(
+                type="message",
+                role="user",
+                content=[NeMoGymResponseInputText(text="cool", type="input_text")],
+                status="completed",
+            ),
+            NeMoGymEasyInputMessage(
+                type="message",
+                role="assistant",
+                content=[NeMoGymResponseInputText(text="I'm still checking", type="input_text")],
+                status="completed",
+            ),
+            NeMoGymEasyInputMessage(
+                type="message",
+                role="user",
+                content=[NeMoGymResponseInputText(text="ok", type="input_text")],
+                status="completed",
+            ),
+        ]
+
+        input_tools = [
+            NeMoGymFunctionToolParam(
+                name="get_order_status",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "order_id": {
+                            "type": "string",
+                            "description": "The ID of the order",
+                        },
+                    },
+                    "required": ["order_id"],
+                },
+                type="function",
+                description="Get the current status for a given order",
+                strict=True,
+            ),
+            NeMoGymFunctionToolParam(
+                name="get_delivery_date",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "order_id": {
+                            "type": "string",
+                            "description": "The ID of the order",
+                        },
+                    },
+                    "required": ["order_id"],
+                },
+                type="function",
+                description="Get the estimated delivery date for a given order",
+                strict=True,
+            ),
+        ]
+
+        expected_response = NeMoGymResponse(
+            **COMMON_RESPONSE_PARAMS,
+            id="resp_123",
+            object="response",
+            tools=input_tools,
+            created_at=FIXED_TIME,
+            model="dummy_model",
+            output=[
+                NeMoGymResponseReasoningItem(
+                    id="rs_123",
+                    status="completed",
+                    type="reasoning",
+                    summary=[
+                        NeMoGymSummary(
+                            type="summary_text",
+                            text="Gathering order status and delivery info...",
+                        )
+                    ],
+                ),
+                NeMoGymResponseOutputMessage(
+                    id="msg_123",
+                    status="completed",
+                    type="message",
+                    content=[
+                        NeMoGymResponseOutputText(
+                            type="output_text",
+                            text=" hello hello",
+                            annotations=[],
+                            logprobs=None,
+                        )
+                    ],
+                ),
+                NeMoGymResponseFunctionToolCall(
+                    type="function_call",
+                    name="get_order_status",
+                    arguments='{"order_id": "123"}',
+                    call_id="call_123",
+                    status="completed",
+                    id="call_123",
+                ),
+                NeMoGymResponseFunctionToolCall(
+                    type="function_call",
+                    name="get_delivery_date",
+                    arguments='{"order_id": "234"}',
+                    call_id="call_234",
+                    status="completed",
+                    id="call_234",
+                ),
+            ],
+        )
+
+        mock_method = AsyncMock(return_value=mock_chat_completion.model_dump())
+        monkeypatch.setattr(
+            server._clients[0].__class__,
+            "create_chat_completion",
+            mock_method,
+        )
+
+        monkeypatch.setattr("responses_api_models.vllm_model.app.time", lambda: FIXED_TIME)
+        monkeypatch.setattr("responses_api_models.vllm_model.app.uuid4", lambda: FakeUUID())
+
+        request_body = NeMoGymResponseCreateParamsNonStreaming(
+            input=input_messages,
+            tools=input_tools,
+        )
+
+        response = client.post(
+            "/v1/responses",
+            json=request_body.model_dump(exclude_unset=True, mode="json"),
+        )
+        assert response.status_code == 200
+
+        data = response.json()
+
+        expected_dict = expected_response.model_dump()
+        assert data == expected_dict
+
+        expected_messages = [
+            {"content": [{"text": "Check my order status", "type": "text"}], "role": "user"},
+            {
+                "role": "assistant",
+                "content": "Sure, one sec.",
+                "tool_calls": [],
+                "reasoning_content": "First reasoning item",
+                "reasoning": "First reasoning item",
+            },
+            {"content": [{"text": "cool", "type": "text"}], "role": "user"},
+            {
+                "role": "assistant",
+                "content": "I'm still checking",
+                "tool_calls": [],
+            },
+            {"content": [{"text": "ok", "type": "text"}], "role": "user"},
+        ]
+        actual_messages = mock_method.call_args.kwargs["messages"]
+        assert expected_messages == actual_messages
+
+        # START: Second turn
+        input_messages = [
+            *input_messages,
+            *data["output"],
+            NeMoGymEasyInputMessage(
+                type="message",
+                role="user",
+                content=[NeMoGymResponseInputText(text="user", type="input_text")],
+                status="completed",
+            ),
+        ]
+        request_body = NeMoGymResponseCreateParamsNonStreaming(
+            input=input_messages,
+            tools=input_tools,
+        )
+
+        mock_chat_completion = NeMoGymChatCompletion(
+            id="chtcmpl-123",
+            object="chat.completion",
+            created=FIXED_TIME,
+            model="dummy_model",
+            choices=[
+                NeMoGymChoice(
+                    index=0,
+                    finish_reason="tool_calls",
+                    message=NeMoGymChatCompletionMessage(
+                        role="assistant",
+                        # Test the None path ehre
+                        content=None,
+                        tool_calls=[],
+                        reasoning="None content test",
+                    ),
+                )
+            ],
+        )
+        mock_method = AsyncMock(return_value=mock_chat_completion.model_dump())
+        monkeypatch.setattr(
+            server._clients[0].__class__,
+            "create_chat_completion",
+            mock_method,
+        )
+
+        response = client.post(
+            "/v1/responses",
+            json=request_body.model_dump(exclude_unset=True, mode="json"),
+        )
+        assert response.status_code == 200
+
+        data = response.json()
+
+        expected_response = NeMoGymResponse(
+            **COMMON_RESPONSE_PARAMS,
+            id="resp_123",
+            object="response",
+            tools=input_tools,
+            created_at=FIXED_TIME,
+            model="dummy_model",
+            output=[
+                NeMoGymResponseReasoningItem(
+                    id="rs_123",
+                    status="completed",
+                    type="reasoning",
+                    summary=[
+                        NeMoGymSummary(
+                            type="summary_text",
+                            text="None content test",
+                        )
+                    ],
+                ),
+            ],
+        )
+        expected_dict = expected_response.model_dump()
+        assert data == expected_dict
+
+        expected_messages = [
+            {"content": [{"text": "Check my order status", "type": "text"}], "role": "user"},
+            {
+                "role": "assistant",
+                "content": "Sure, one sec.",
+                "tool_calls": [],
+                "reasoning_content": "First reasoning item",
+                "reasoning": "First reasoning item",
+            },
+            {"content": [{"text": "cool", "type": "text"}], "role": "user"},
+            {
+                "role": "assistant",
+                "content": "I'm still checking",
+                "tool_calls": [],
+            },
+            {"content": [{"text": "ok", "type": "text"}], "role": "user"},
+            {
+                "role": "assistant",
+                "content": " hello hello",
+                "tool_calls": [
+                    {
+                        "id": "call_123",
+                        "function": {"arguments": '{"order_id": "123"}', "name": "get_order_status"},
+                        "type": "function",
+                    },
+                    {
+                        "id": "call_234",
+                        "function": {"arguments": '{"order_id": "234"}', "name": "get_delivery_date"},
+                        "type": "function",
+                    },
+                ],
+                "reasoning_content": "Gathering order status and delivery info...",
+                "reasoning": "Gathering order status and delivery info...",
+            },
+            {"content": [{"text": "user", "type": "text"}], "role": "user"},
+        ]
+        actual_messages = mock_method.call_args.kwargs["messages"]
+        assert expected_messages == actual_messages
+
+        # START: Third turn
+        input_messages = [
+            *input_messages,
+            *data["output"],
+            NeMoGymEasyInputMessage(
+                type="message",
+                role="user",
+                content=[NeMoGymResponseInputText(text="user", type="input_text")],
+                status="completed",
+            ),
+        ]
+        request_body = NeMoGymResponseCreateParamsNonStreaming(
+            input=input_messages,
+            tools=input_tools,
+        )
+
+        mock_chat_completion = NeMoGymChatCompletion(
+            id="chtcmpl-123",
+            object="chat.completion",
+            created=FIXED_TIME,
+            model="dummy_model",
+            choices=[
+                NeMoGymChoice(
+                    index=0,
+                    finish_reason="tool_calls",
+                    message=NeMoGymChatCompletionMessage(
+                        role="assistant",
+                        # Test the None path ehre
+                        content="None reasoning test",
+                        tool_calls=[],
+                        reasoning=None,
+                    ),
+                )
+            ],
+        )
+        mock_method = AsyncMock(return_value=mock_chat_completion.model_dump())
+        monkeypatch.setattr(
+            server._clients[0].__class__,
+            "create_chat_completion",
+            mock_method,
+        )
+
+        response = client.post(
+            "/v1/responses",
+            json=request_body.model_dump(exclude_unset=True, mode="json"),
+        )
+        assert response.status_code == 200
+
+        data = response.json()
+
+        expected_response = NeMoGymResponse(
+            **COMMON_RESPONSE_PARAMS,
+            id="resp_123",
+            object="response",
+            tools=input_tools,
+            created_at=FIXED_TIME,
+            model="dummy_model",
+            output=[
+                NeMoGymResponseOutputMessage(
+                    id="msg_123",
+                    status="completed",
+                    type="message",
+                    content=[
+                        NeMoGymResponseOutputText(
+                            type="output_text",
+                            text="None reasoning test",
+                            annotations=[],
+                            logprobs=None,
+                        )
+                    ],
+                ),
+            ],
+        )
+        expected_dict = expected_response.model_dump()
+        assert data == expected_dict
+
+        expected_messages = [
+            {"content": [{"text": "Check my order status", "type": "text"}], "role": "user"},
+            {
+                "role": "assistant",
+                "content": "Sure, one sec.",
+                "tool_calls": [],
+                "reasoning_content": "First reasoning item",
+                "reasoning": "First reasoning item",
+            },
+            {"content": [{"text": "cool", "type": "text"}], "role": "user"},
+            {
+                "role": "assistant",
+                "content": "I'm still checking",
+                "tool_calls": [],
+            },
+            {"content": [{"text": "ok", "type": "text"}], "role": "user"},
+            {
+                "role": "assistant",
+                "content": " hello hello",
+                "tool_calls": [
+                    {
+                        "id": "call_123",
+                        "function": {"arguments": '{"order_id": "123"}', "name": "get_order_status"},
+                        "type": "function",
+                    },
+                    {
+                        "id": "call_234",
+                        "function": {"arguments": '{"order_id": "234"}', "name": "get_delivery_date"},
+                        "type": "function",
+                    },
+                ],
+                "reasoning_content": "Gathering order status and delivery info...",
+                "reasoning": "Gathering order status and delivery info...",
+            },
+            {"content": [{"text": "user", "type": "text"}], "role": "user"},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [],
+                "reasoning_content": "None content test",
+                "reasoning": "None content test",
             },
             {"content": [{"text": "user", "type": "text"}], "role": "user"},
         ]
@@ -2140,7 +2505,10 @@ class TestVLLMConverter:
         self.converter = VLLMConverter(return_token_id_information=False)
 
     def test_responses_input_types_EasyInputMessageParam(self) -> None:
-        """Tests the conversion of ResponseCreateParams to ChatCompletionCreateParams"""
+        """
+        Tests the conversion of ResponseCreateParams to ChatCompletionCreateParams
+        """
+
         responses_create_params = NeMoGymResponseCreateParamsNonStreaming(
             input=[
                 # ----- Baseline -----
@@ -2166,88 +2534,67 @@ class TestVLLMConverter:
                 ),
                 # ----- Ablate `role` -----
                 NeMoGymEasyInputMessage(
-                    content=[
-                        NeMoGymResponseInputText(
-                            text="assistant content", type="input_text"
-                        )
-                    ],
+                    content=[NeMoGymResponseInputText(text="assistant content", type="input_text")],
                     role="assistant",
                     type="message",
                 ),
                 NeMoGymEasyInputMessage(
-                    content=[
-                        NeMoGymResponseInputText(
-                            text="system content", type="input_text"
-                        )
-                    ],
+                    content=[NeMoGymResponseInputText(text="system content", type="input_text")],
                     role="system",
                     type="message",
                 ),
                 NeMoGymEasyInputMessage(
-                    content=[
-                        NeMoGymResponseInputText(
-                            text="developer content", type="input_text"
-                        )
-                    ],
+                    content=[NeMoGymResponseInputText(text="developer content", type="input_text")],
                     role="developer",
                     type="message",
                 ),
                 # ----- Ablate `type` -----
                 NeMoGymEasyInputMessage(
-                    content=[
-                        NeMoGymResponseInputText(text="user content", type="input_text")
-                    ],
+                    content=[NeMoGymResponseInputText(text="user content", type="input_text")],
                     role="user",
                     # type (omitted)
                 ),
             ],
         )
 
-        expected_chat_completion_create_params = (
-            NeMoGymChatCompletionCreateParamsNonStreaming(
-                **COMMON_RESPONSE_PARAMS,
-                messages=[
-                    {
-                        "role": "user",
-                        "content": "my content",
-                    },
-                    {
-                        "role": "user",
-                        "content": [
-                            {"type": "text", "text": "my content 1"},
-                            {"type": "text", "text": "my content 2"},
-                        ],
-                    },
-                    {
-                        "role": "assistant",
-                        "content": "assistant content",
-                        "tool_calls": [],
-                    },
-                    {
-                        "role": "system",
-                        "content": [{"type": "text", "text": "system content"}],
-                    },
-                    {
-                        "role": "developer",
-                        "content": [{"type": "text", "text": "developer content"}],
-                    },
-                    {
-                        "role": "user",
-                        "content": [{"type": "text", "text": "user content"}],
-                        # No type
-                    },
-                ],
-            )
+        expected_chat_completion_create_params = NeMoGymChatCompletionCreateParamsNonStreaming(
+            **COMMON_RESPONSE_PARAMS,
+            messages=[
+                {
+                    "role": "user",
+                    "content": "my content",
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "my content 1"},
+                        {"type": "text", "text": "my content 2"},
+                    ],
+                },
+                {
+                    "role": "assistant",
+                    "content": "assistant content",
+                    "tool_calls": [],
+                },
+                {
+                    "role": "system",
+                    "content": [{"type": "text", "text": "system content"}],
+                },
+                {
+                    "role": "developer",
+                    "content": [{"type": "text", "text": "developer content"}],
+                },
+                {
+                    "role": "user",
+                    "content": [{"type": "text", "text": "user content"}],
+                    # No type
+                },
+            ],
         )
-        actual_chat_completion_create_params = (
-            self.converter.responses_to_chat_completion_create_params(
-                responses_create_params
-            )
+        actual_chat_completion_create_params = self.converter.responses_to_chat_completion_create_params(
+            responses_create_params
         )
-        assert (
-            expected_chat_completion_create_params.messages
-            == actual_chat_completion_create_params.messages
-        )
+        assert expected_chat_completion_create_params.messages == actual_chat_completion_create_params.messages
 
     @mark.parametrize(
         "_, __, mock_chat_completion, expected_response",
@@ -2272,16 +2619,14 @@ class TestVLLMConverter:
         mock_chat_completion: NeMoGymChatCompletion,
         expected_response: NeMoGymResponse,
     ):
-        """Test internal postprocessing logic
+        """
+        Test internal postprocessing logic
         ChatCompletion output -> Response output
         """
-        monkeypatch.setattr(
-            "responses_api_models.vllm_model.app.uuid4", lambda: FakeUUID()
-        )
 
-        monkeypatch.setattr(
-            "responses_api_models.vllm_model.app.time", lambda: FIXED_TIME
-        )
+        monkeypatch.setattr("responses_api_models.vllm_model.app.uuid4", lambda: FakeUUID())
+
+        monkeypatch.setattr("responses_api_models.vllm_model.app.time", lambda: FIXED_TIME)
 
         choice = mock_chat_completion.choices[0]
 
@@ -2292,37 +2637,25 @@ class TestVLLMConverter:
     def test_extract_reasoning_from_content(self):
         # Single reasoning block
         content_single = "This is some main content.<think>Here is the reasoning.</think>More content."
-        reasoning_single, main_content_single = (
-            self.converter._extract_reasoning_from_content(content_single)
-        )
+        reasoning_single, main_content_single = self.converter._extract_reasoning_from_content(content_single)
         assert reasoning_single == ["Here is the reasoning."]
         assert main_content_single == "This is some main content.More content."
 
         # Multiple reasoning blocks
         content_multiple = "First part.<think>Thought 1.</think>Second part.<think>Thought 2.</think>Final part."
-        reasoning_multiple, main_content_multiple = (
-            self.converter._extract_reasoning_from_content(content_multiple)
-        )
+        reasoning_multiple, main_content_multiple = self.converter._extract_reasoning_from_content(content_multiple)
         assert reasoning_multiple == ["Thought 1.", "Thought 2."]
         assert main_content_multiple == "First part.Second part.Final part."
 
         # No reasoning
         content_none = "Just plain content here."
-        reasoning_none, main_content_none = (
-            self.converter._extract_reasoning_from_content(content_none)
-        )
+        reasoning_none, main_content_none = self.converter._extract_reasoning_from_content(content_none)
         assert reasoning_none == []
         assert main_content_none == "Just plain content here."
 
-    def test_postprocess_chat_response_multiple_reasoning_items(
-        self, monkeypatch: MonkeyPatch
-    ):
-        monkeypatch.setattr(
-            "responses_api_models.vllm_model.app.uuid4", lambda: FakeUUID()
-        )
-        monkeypatch.setattr(
-            "responses_api_models.vllm_model.app.time", lambda: FIXED_TIME
-        )
+    def test_postprocess_chat_response_multiple_reasoning_items(self, monkeypatch: MonkeyPatch):
+        monkeypatch.setattr("responses_api_models.vllm_model.app.uuid4", lambda: FakeUUID())
+        monkeypatch.setattr("responses_api_models.vllm_model.app.time", lambda: FIXED_TIME)
 
         raw_model_response = (
             "<think>I need to check the user's order ID.</think>"
@@ -2352,9 +2685,7 @@ class TestVLLMConverter:
                 id=f"rs_{FIXED_UUID}",
                 type="reasoning",
                 summary=[
-                    NeMoGymSummary(
-                        text="I need to check the user's order ID.", type="summary_text"
-                    ),
+                    NeMoGymSummary(text="I need to check the user's order ID.", type="summary_text"),
                     NeMoGymSummary(text="The order ID is 12345.", type="summary_text"),
                 ],
                 status="completed",
@@ -2403,20 +2734,13 @@ class TestVLLMConverter:
         _,
         __,
     ):
-        responses_create_params = NeMoGymResponseCreateParamsNonStreaming(
-            input=single_input
+        responses_create_params = NeMoGymResponseCreateParamsNonStreaming(input=single_input)
+
+        actual_chat_completion_create_params = self.converter.responses_to_chat_completion_create_params(
+            responses_create_params
         )
 
-        actual_chat_completion_create_params = (
-            self.converter.responses_to_chat_completion_create_params(
-                responses_create_params
-            )
-        )
-
-        assert (
-            actual_chat_completion_create_params.messages
-            == expected_chat_completion_create_params.messages
-        )
+        assert actual_chat_completion_create_params.messages == expected_chat_completion_create_params.messages
 
     def test_round_trip_chat_completions(self) -> None:
         message = NeMoGymChatCompletionMessage(
@@ -2425,16 +2749,12 @@ class TestVLLMConverter:
             tool_calls=[
                 NeMoGymChatCompletionMessageToolCall(
                     id="tool call 1",
-                    function=NeMoGymFunction(
-                        name="get_weather", arguments='{"city_name": "new york"}'
-                    ),
+                    function=NeMoGymFunction(name="get_weather", arguments='{"city_name": "new york"}'),
                     type="function",
                 ),
                 NeMoGymChatCompletionMessageToolCall(
                     id="tool call 2",
-                    function=NeMoGymFunction(
-                        name="get_weather", arguments='{"city_name": "boston"}'
-                    ),
+                    function=NeMoGymFunction(name="get_weather", arguments='{"city_name": "boston"}'),
                     type="function",
                 ),
             ],
@@ -2448,21 +2768,19 @@ class TestVLLMConverter:
         )
         assert len(actual_response_output_items) == 4
 
-        chat_completion_create_params = (
-            self.converter.responses_to_chat_completion_create_params(
-                responses_create_params=NeMoGymResponseCreateParamsNonStreaming(
-                    input=[
-                        NeMoGymEasyInputMessage(
-                            content="system",
-                            role="system",
-                        ),
-                        NeMoGymEasyInputMessage(
-                            content="hello!",
-                            role="user",
-                        ),
-                        *actual_response_output_items,
-                    ],
-                )
+        chat_completion_create_params = self.converter.responses_to_chat_completion_create_params(
+            responses_create_params=NeMoGymResponseCreateParamsNonStreaming(
+                input=[
+                    NeMoGymEasyInputMessage(
+                        content="system",
+                        role="system",
+                    ),
+                    NeMoGymEasyInputMessage(
+                        content="hello!",
+                        role="user",
+                    ),
+                    *actual_response_output_items,
+                ],
             )
         )
         actual_messages = chat_completion_create_params.messages
@@ -2503,21 +2821,19 @@ class TestVLLMConverter:
         with open(test_data_fpath) as f:
             test_data = json.load(f)
 
-        chat_completion_create_params = (
-            self.converter.responses_to_chat_completion_create_params(
-                responses_create_params=NeMoGymResponseCreateParamsNonStreaming(
-                    input=[
-                        NeMoGymEasyInputMessage(
-                            content="system",
-                            role="system",
-                        ),
-                        NeMoGymEasyInputMessage(
-                            content="hello!",
-                            role="user",
-                        ),
-                        *test_data["input"]["output"],
-                    ],
-                )
+        chat_completion_create_params = self.converter.responses_to_chat_completion_create_params(
+            responses_create_params=NeMoGymResponseCreateParamsNonStreaming(
+                input=[
+                    NeMoGymEasyInputMessage(
+                        content="system",
+                        role="system",
+                    ),
+                    NeMoGymEasyInputMessage(
+                        content="hello!",
+                        role="user",
+                    ),
+                    *test_data["input"]["output"],
+                ],
             )
         )
 
@@ -2533,16 +2849,12 @@ class TestVLLMConverter:
             tool_calls=[
                 NeMoGymChatCompletionMessageToolCall(
                     id="tool call 1",
-                    function=NeMoGymFunction(
-                        name="get_weather", arguments='{"city_name": "new york"}'
-                    ),
+                    function=NeMoGymFunction(name="get_weather", arguments='{"city_name": "new york"}'),
                     type="function",
                 ),
                 NeMoGymChatCompletionMessageToolCall(
                     id="tool call 2",
-                    function=NeMoGymFunction(
-                        name="get_weather", arguments='{"city_name": "boston"}'
-                    ),
+                    function=NeMoGymFunction(name="get_weather", arguments='{"city_name": "boston"}'),
                     type="function",
                 ),
             ],
@@ -2559,21 +2871,19 @@ class TestVLLMConverter:
         )
         assert len(actual_response_output_items) == 4
 
-        chat_completion_create_params = (
-            converter.responses_to_chat_completion_create_params(
-                responses_create_params=NeMoGymResponseCreateParamsNonStreaming(
-                    input=[
-                        NeMoGymEasyInputMessage(
-                            content="system",
-                            role="system",
-                        ),
-                        NeMoGymEasyInputMessage(
-                            content="hello!",
-                            role="user",
-                        ),
-                        *actual_response_output_items,
-                    ],
-                )
+        chat_completion_create_params = converter.responses_to_chat_completion_create_params(
+            responses_create_params=NeMoGymResponseCreateParamsNonStreaming(
+                input=[
+                    NeMoGymEasyInputMessage(
+                        content="system",
+                        role="system",
+                    ),
+                    NeMoGymEasyInputMessage(
+                        content="hello!",
+                        role="user",
+                    ),
+                    *actual_response_output_items,
+                ],
             )
         )
         actual_messages = chat_completion_create_params.messages
@@ -2617,33 +2927,27 @@ class TestVLLMConverter:
         with open(test_data_fpath) as f:
             test_data = json.load(f)
 
-        chat_completion_create_params = (
-            converter.responses_to_chat_completion_create_params(
-                responses_create_params=NeMoGymResponseCreateParamsNonStreaming(
-                    input=[
-                        NeMoGymEasyInputMessage(
-                            content="system",
-                            role="system",
-                        ),
-                        NeMoGymEasyInputMessage(
-                            content="hello!",
-                            role="user",
-                        ),
-                        *test_data["input"]["output"],
-                    ],
-                )
+        chat_completion_create_params = converter.responses_to_chat_completion_create_params(
+            responses_create_params=NeMoGymResponseCreateParamsNonStreaming(
+                input=[
+                    NeMoGymEasyInputMessage(
+                        content="system",
+                        role="system",
+                    ),
+                    NeMoGymEasyInputMessage(
+                        content="hello!",
+                        role="user",
+                    ),
+                    *test_data["input"]["output"],
+                ],
             )
         )
 
         expected_output = test_data["expected_output_return_token_id_information"]
         assert expected_output == chat_completion_create_params.model_dump()
 
-    def test_whitespace_round_trip_chat_completions(
-        self, monkeypatch: MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(
-            "responses_api_models.vllm_model.app.uuid4", lambda: FakeUUID()
-        )
+    def test_whitespace_round_trip_chat_completions(self, monkeypatch: MonkeyPatch) -> None:
+        monkeypatch.setattr("responses_api_models.vllm_model.app.uuid4", lambda: FakeUUID())
 
         message = NeMoGymChatCompletionMessage(
             content="<think> \n \n I'm thinking \n \n </think> \n \n I'm chatting! \n \n ",
@@ -2651,16 +2955,12 @@ class TestVLLMConverter:
             tool_calls=[
                 NeMoGymChatCompletionMessageToolCall(
                     id="tool call 1",
-                    function=NeMoGymFunction(
-                        name="get_weather", arguments='{"city_name": "new york"}'
-                    ),
+                    function=NeMoGymFunction(name="get_weather", arguments='{"city_name": "new york"}'),
                     type="function",
                 ),
                 NeMoGymChatCompletionMessageToolCall(
                     id="tool call 2",
-                    function=NeMoGymFunction(
-                        name="get_weather", arguments='{"city_name": "boston"}'
-                    ),
+                    function=NeMoGymFunction(name="get_weather", arguments='{"city_name": "boston"}'),
                     type="function",
                 ),
             ],
@@ -2675,11 +2975,7 @@ class TestVLLMConverter:
         expected_response_output_items = [
             NeMoGymResponseReasoningItem(
                 id="rs_123",
-                summary=[
-                    NeMoGymSummary(
-                        text=" \n \n I'm thinking \n \n ", type="summary_text"
-                    )
-                ],
+                summary=[NeMoGymSummary(text=" \n \n I'm thinking \n \n ", type="summary_text")],
                 type="reasoning",
                 encrypted_content=None,
             ),
@@ -2687,10 +2983,7 @@ class TestVLLMConverter:
                 id="msg_123",
                 content=[
                     NeMoGymResponseOutputText(
-                        annotations=[],
-                        text=" \n \n I'm chatting! \n \n ",
-                        type="output_text",
-                        logprobs=None,
+                        annotations=[], text=" \n \n I'm chatting! \n \n ", type="output_text", logprobs=None
                     )
                 ],
                 role="assistant",
@@ -2716,21 +3009,19 @@ class TestVLLMConverter:
         ]
         assert expected_response_output_items == actual_response_output_items
 
-        chat_completion_create_params = (
-            self.converter.responses_to_chat_completion_create_params(
-                responses_create_params=NeMoGymResponseCreateParamsNonStreaming(
-                    input=[
-                        NeMoGymEasyInputMessage(
-                            content=" \n \n system \n \n ",
-                            role="system",
-                        ),
-                        NeMoGymEasyInputMessage(
-                            content=" \n \n hello! \n \n ",
-                            role="user",
-                        ),
-                        *actual_response_output_items,
-                    ],
-                )
+        chat_completion_create_params = self.converter.responses_to_chat_completion_create_params(
+            responses_create_params=NeMoGymResponseCreateParamsNonStreaming(
+                input=[
+                    NeMoGymEasyInputMessage(
+                        content=" \n \n system \n \n ",
+                        role="system",
+                    ),
+                    NeMoGymEasyInputMessage(
+                        content=" \n \n hello! \n \n ",
+                        role="user",
+                    ),
+                    *actual_response_output_items,
+                ],
             )
         )
         actual_messages = chat_completion_create_params.messages
@@ -2766,3 +3057,182 @@ class TestVLLMConverter:
             ),
         ]
         assert expected_messages == actual_messages
+
+    def test_metadata_chat_template_kwargs_override(self, monkeypatch: MonkeyPatch):
+        config = VLLMModelConfig(
+            host="0.0.0.0",
+            port=8081,
+            base_url="http://api.openai.com/v1",
+            api_key="dummy_key",  # pragma: allowlist secret
+            model="dummy_model",
+            entrypoint="",
+            name="",
+            return_token_id_information=False,
+            uses_reasoning_parser=False,
+            chat_template_kwargs={"enable_thinking": True, "some_other_param": "value1"},
+        )
+        server = VLLMModel(config=config, server_client=MagicMock(spec=ServerClient))
+        app = server.setup_webserver()
+
+        mock_chat_completion = NeMoGymChatCompletion(
+            id="chtcmpl",
+            object="chat.completion",
+            created=FIXED_TIME,
+            model="dummy_model",
+            choices=[
+                NeMoGymChoice(
+                    index=0,
+                    finish_reason="stop",
+                    message=NeMoGymChatCompletionMessage(
+                        role="assistant",
+                        content="response",
+                        tool_calls=[],
+                    ),
+                )
+            ],
+        )
+
+        captured_kwargs = {}
+
+        async def mock_create_chat_completion(**kwargs):
+            captured_kwargs.update(kwargs)
+            return mock_chat_completion.model_dump()
+
+        mock_client = MagicMock(spec=NeMoGymAsyncOpenAI)
+        mock_client.create_chat_completion = AsyncMock(side_effect=mock_create_chat_completion)
+        server._clients = [mock_client]
+
+        request_body_with_override = NeMoGymResponseCreateParamsNonStreaming(
+            input=[
+                NeMoGymEasyInputMessage(
+                    type="message",
+                    role="user",
+                    content="hello",
+                )
+            ],
+            metadata={"chat_template_kwargs": json.dumps({"enable_thinking": False})},
+        )
+
+        client = TestClient(app)
+        response = client.post(
+            "/v1/responses",
+            json=request_body_with_override.model_dump(exclude_unset=True, mode="json"),
+        )
+        assert response.status_code == 200
+
+        assert "chat_template_kwargs" in captured_kwargs
+        assert captured_kwargs["chat_template_kwargs"]["enable_thinking"] is False
+        assert captured_kwargs["chat_template_kwargs"]["some_other_param"] == "value1"
+
+        captured_kwargs.clear()
+        request_body_no_override = NeMoGymResponseCreateParamsNonStreaming(
+            input=[
+                NeMoGymEasyInputMessage(
+                    type="message",
+                    role="user",
+                    content="hello",
+                )
+            ],
+        )
+
+        response = client.post(
+            "/v1/responses",
+            json=request_body_no_override.model_dump(exclude_unset=True, mode="json"),
+        )
+        assert response.status_code == 200
+
+        assert "chat_template_kwargs" in captured_kwargs
+        assert captured_kwargs["chat_template_kwargs"]["enable_thinking"] is True
+        assert captured_kwargs["chat_template_kwargs"]["some_other_param"] == "value1"
+
+        captured_kwargs.clear()
+        request_body_multi_override = NeMoGymResponseCreateParamsNonStreaming(
+            input=[
+                NeMoGymEasyInputMessage(
+                    type="message",
+                    role="user",
+                    content="hello",
+                )
+            ],
+            metadata={
+                "chat_template_kwargs": json.dumps(
+                    {"enable_thinking": False, "some_other_param": "value2", "new_param": "new"}
+                )
+            },
+        )
+
+        response = client.post(
+            "/v1/responses",
+            json=request_body_multi_override.model_dump(exclude_unset=True, mode="json"),
+        )
+        assert response.status_code == 200
+
+        assert captured_kwargs["chat_template_kwargs"]["enable_thinking"] is False
+        assert captured_kwargs["chat_template_kwargs"]["some_other_param"] == "value2"
+        assert captured_kwargs["chat_template_kwargs"]["new_param"] == "new"
+
+    def test_metadata_extra_body_override(self, monkeypatch: MonkeyPatch):
+        config = VLLMModelConfig(
+            host="0.0.0.0",
+            port=8081,
+            base_url="http://api.openai.com/v1",
+            api_key="dummy_key",  # pragma: allowlist secret
+            model="dummy_model",
+            entrypoint="",
+            name="",
+            return_token_id_information=False,
+            uses_reasoning_parser=False,
+            extra_body={"guided_json": '{"type": "object"}', "min_tokens": 10},
+        )
+        server = VLLMModel(config=config, server_client=MagicMock(spec=ServerClient))
+        app = server.setup_webserver()
+
+        mock_chat_completion = NeMoGymChatCompletion(
+            id="chtcmpl",
+            object="chat.completion",
+            created=FIXED_TIME,
+            model="dummy_model",
+            choices=[
+                NeMoGymChoice(
+                    index=0,
+                    finish_reason="stop",
+                    message=NeMoGymChatCompletionMessage(
+                        role="assistant",
+                        content="response",
+                        tool_calls=[],
+                    ),
+                )
+            ],
+        )
+
+        captured_kwargs = {}
+
+        async def mock_create_chat_completion(**kwargs):
+            captured_kwargs.update(kwargs)
+            return mock_chat_completion.model_dump()
+
+        mock_client = MagicMock(spec=NeMoGymAsyncOpenAI)
+        mock_client.create_chat_completion = AsyncMock(side_effect=mock_create_chat_completion)
+        server._clients = [mock_client]
+
+        request_body_with_override = NeMoGymResponseCreateParamsNonStreaming(
+            input=[
+                NeMoGymEasyInputMessage(
+                    type="message",
+                    role="user",
+                    content="hello",
+                )
+            ],
+            metadata={"extra_body": json.dumps({"min_tokens": 20, "new_param": "value"})},
+        )
+
+        client = TestClient(app)
+        response = client.post(
+            "/v1/responses",
+            json=request_body_with_override.model_dump(exclude_unset=True, mode="json"),
+        )
+        assert response.status_code == 200
+
+        assert captured_kwargs["guided_json"] == '{"type": "object"}'
+        assert captured_kwargs["min_tokens"] == 20
+        assert captured_kwargs["new_param"] == "value"

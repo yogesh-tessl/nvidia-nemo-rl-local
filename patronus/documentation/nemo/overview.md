@@ -39,7 +39,7 @@ NeMo RL is NVIDIA's open-source post-training library for multimodal models (LLM
 | `nemo_rl/models/generation/` | vLLM (`vllm/`), SGLang (`sglang/`) generation backends |
 | `nemo_rl/distributed/` | Ray infrastructure, `batched_data_dict.py`, `worker_groups.py`, `virtual_cluster.py` |
 | `nemo_rl/data/` | Data loading, `processors.py` (PROCESSOR_REGISTRY), `llm_message_utils.py`, `collate_fn.py`, `multimodal_utils.py` |
-| `nemo_rl/environments/` | RL environments: math, code, VLM, reward model, NeMo Gym |
+| `nemo_rl/environments/` | RL environments: math, math_multi_reward, code, code_jaccard, VLM, reward model, NeMo Gym; `games/` subdir for sliding puzzle |
 | `nemo_rl/experience/` | `rollouts.py` -- rollout generation and experience management |
 | `nemo_rl/utils/` | `logger.py`, `checkpoint.py`, `config.py`, `timer.py` |
 
@@ -175,6 +175,7 @@ All entry point scripts are located in `examples/`:
 | `run_eval.py` | Evaluation | `examples/configs/eval.yaml` |
 | `run_vlm_grpo.py` | VLM GRPO | `examples/configs/vlm_grpo_3B.yaml` |
 | `run_vlm_sft.py` | VLM SFT | (uses `run_sft.py` with `is_vlm=True`) |
+| `run_grpo_sliding_puzzle.py` | Game GRPO (multi-turn sliding puzzle) | `examples/configs/grpo_sliding_puzzle.yaml` |
 
 For deep-dives into individual algorithms:
 - [SFT Documentation](../sft/README.md)

@@ -29,6 +29,4 @@ class TestApp:
             port=8080,
             entrypoint="",
         )
-        PatronusMCPResourcesServer(
-            config=config, server_client=MagicMock(spec=ServerClient)
-        )
+        PatronusMCPResourcesServer(config=config, server_client=MagicMock(spec=ServerClient))

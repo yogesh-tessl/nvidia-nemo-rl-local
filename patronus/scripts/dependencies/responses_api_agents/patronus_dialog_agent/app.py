@@ -5,18 +5,17 @@ and an assistant/policy model (training target). The assistant can call tools
 on the resource server. Only the policy model's token IDs are tracked for training.
 """
 
-import json
 import logging
 import time
 from typing import Any
 from uuid import uuid4
 
+from agents import Agent, DialogController, ServerHandle
 from fastapi import Request, Response
-from nemo_gym.base_resources_server import (
-    BaseRunRequest,
-    BaseVerifyRequest,
-    BaseVerifyResponse,
-)
+from openai.types.responses import ToolParam
+from pydantic import BaseModel, ConfigDict, Field
+
+from nemo_gym.base_resources_server import BaseRunRequest, BaseVerifyResponse
 from nemo_gym.base_responses_api_agent import (
     BaseResponsesAPIAgentConfig,
     Body,
@@ -27,8 +26,7 @@ from nemo_gym.openai_utils import (
     NeMoGymResponse,
     NeMoGymResponseCreateParamsNonStreaming,
 )
-from nemo_gym.server_utils import get_response_json, raise_for_status
-from pydantic import ConfigDict, Field
+
 
 logger = logging.getLogger(__name__)
 
@@ -50,20 +48,47 @@ class PatronusDialogRunRequest(BaseRunRequest):
     model_config = ConfigDict(extra="allow")
 
 
-class PatronusDialogVerifyRequest(BaseVerifyRequest):
-    model_config = ConfigDict(extra="allow")
-
-
 class PatronusDialogVerifyResponse(BaseVerifyResponse):
     model_config = ConfigDict(extra="allow")
+    reward: float
+    reward_avg: float = 0.0
+    reward_explanation: str = ""
     reward_details: dict[str, Any] = Field(default_factory=dict)
     user_agent_trajectory: list[dict[str, Any]] = Field(default_factory=list)
     dialog_transcript: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class SeedSessionResponse(BaseModel):
+    """Typed seed_session response from the resource server."""
+
+    assistant_agent_system_prompt: str
+    user_agent_system_prompt: str
+    user_agent_user_prompt: str
+    assistant_tool_schemas: list[ToolParam] = Field(default_factory=list)
+    user_tool_schemas: list[ToolParam] = Field(default_factory=list)
+    max_turns: int = 50
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _build_reward_explanation(reward: float, reward_details: dict[str, Any]) -> str:
+    """Build a short explanation of the reward.
+
+    Final reward is 1.0 only if ALL sub-rewards score 1.0 (logical AND).
+    """
+    parts: list[str] = []
+    for results in reward_details.values():
+        for r in results:
+            status = "PASS" if r.get("score") == 1.0 else "FAIL"
+            parts.append(f"{r.get('name', '?')}={status}")
+
+    checks = ", ".join(parts) if parts else "no checks"
+    if reward == 1.0:
+        return f"reward=1.0 - all passed ({checks})"
+    return f"reward=0.0 - failed, all must pass ({checks})"
 
 
 def _get_default_response_object() -> dict[str, Any]:
@@ -75,7 +100,7 @@ def _get_default_response_object() -> dict[str, Any]:
         "incomplete_details": None,
         "instructions": None,
         "metadata": {},
-        "model": "dialog-agent",
+        "model": "patronus-dialog-agent",
         "object": "response",
         "parallel_tool_calls": True,
         "tool_choice": "auto",
@@ -105,28 +130,6 @@ def _get_default_response_object() -> dict[str, Any]:
     }
 
 
-def _extract_text_from_response(response_json: dict) -> str:
-    """Extract text content from a NeMo-Gym model response."""
-    for item in response_json.get("output", []):
-        if item.get("type") == "message" and item.get("role") == "assistant":
-            for content_part in item.get("content", []):
-                if (
-                    isinstance(content_part, dict)
-                    and content_part.get("type") == "output_text"
-                ):
-                    return content_part.get("text", "")
-    return ""
-
-
-def _extract_function_calls(response_json: dict) -> list[dict]:
-    """Extract function call items from a model response."""
-    return [
-        item
-        for item in response_json.get("output", [])
-        if item.get("type") == "function_call"
-    ]
-
-
 # ---------------------------------------------------------------------------
 # Agent server
 # ---------------------------------------------------------------------------
@@ -135,170 +138,6 @@ def _extract_function_calls(response_json: dict) -> list[dict]:
 class PatronusDialogAgent(SimpleResponsesAPIAgent):
     config: PatronusDialogAgentConfig
 
-    async def _call_model(
-        self,
-        *,
-        model_server_name: str,
-        system_instructions: str,
-        conversation: list[dict],
-        tools: list[dict] | None = None,
-        cookies: Any = None,
-        sampling_params: dict[str, Any] | None = None,
-    ) -> tuple[dict, Any]:
-        """Call a model server with conversation context.
-
-        Returns (response_json, updated_cookies).
-        """
-        input_messages: list[dict] = [
-            {"role": "developer", "content": system_instructions, "type": "message"},
-        ]
-        input_messages.extend(conversation)
-
-        body = {
-            "input": input_messages,
-        }
-        if tools:
-            body["tools"] = tools
-        if sampling_params:
-            body.update(sampling_params)
-
-        response = await self.server_client.post(
-            server_name=model_server_name,
-            url_path="/v1/responses",
-            json=body,
-            cookies=cookies,
-        )
-        await raise_for_status(response)
-        response_json = await get_response_json(response)
-        return response_json, response.cookies
-
-    async def _run_assistant_turn(
-        self,
-        *,
-        assistant_agent_system_prompt: str,
-        conversation: list[dict],
-        tools: list[dict],
-        all_outputs: list[dict],
-        model_cookies: Any,
-        resources_cookies: Any,
-        sampling_params: dict[str, Any] | None = None,
-    ) -> tuple[str, list[dict], Any, Any]:
-        """Run the assistant (policy) model turn, including any tool call loops.
-
-        Returns (assistant_text, updated_conversation, model_cookies, resources_cookies).
-        """
-        while True:
-            response_json, model_cookies = await self._call_model(
-                model_server_name=self.config.model_server.name,
-                system_instructions=assistant_agent_system_prompt,
-                conversation=conversation,
-                tools=tools,
-                cookies=model_cookies,
-                sampling_params=sampling_params,
-            )
-
-            output_items = response_json.get("output", [])
-            all_outputs.extend(output_items)
-
-            fn_calls = _extract_function_calls(response_json)
-            text = _extract_text_from_response(response_json)
-
-            if not fn_calls:
-                if text:
-                    conversation.append(
-                        {"role": "assistant", "content": text, "type": "message"}
-                    )
-                return text, conversation, model_cookies, resources_cookies
-
-            for fc in fn_calls:
-                tool_name = fc.get("name", "")
-                call_id = fc.get("call_id", "")
-                try:
-                    arguments = json.loads(fc.get("arguments", "{}"))
-                except json.JSONDecodeError:
-                    arguments = {}
-
-                api_response = await self.server_client.post(
-                    server_name=self.config.resources_server.name,
-                    url_path="/tool_call",
-                    json={"tool_name": tool_name, "arguments": arguments},
-                    cookies=resources_cookies,
-                )
-                resources_cookies = {**resources_cookies, **api_response.cookies}
-                tool_output = (await api_response.content.read()).decode()
-
-                try:
-                    tool_result = json.loads(tool_output).get("result", tool_output)
-                except (json.JSONDecodeError, AttributeError):
-                    tool_result = tool_output
-
-                conversation.append(
-                    {
-                        "type": "function_call",
-                        "call_id": call_id,
-                        "name": tool_name,
-                        "arguments": fc.get("arguments", "{}"),
-                    }
-                )
-                fc_output = {
-                    "type": "function_call_output",
-                    "call_id": call_id,
-                    "output": str(tool_result),
-                }
-                conversation.append(fc_output)
-                all_outputs.append(fc_output)
-
-    async def _run_user_turn(
-        self,
-        *,
-        user_agent_system_prompt: str,
-        conversation: list[dict],
-        user_prompt: str | None = None,
-        cookies: Any = None,
-    ) -> tuple[str, list[dict], Any]:
-        """Run the user model turn.
-
-        Returns (user_text, updated_conversation, updated_cookies).
-        Also appends the full user model input/output to user_agent_trajectory.
-        """
-        # Build user model's view: flip roles so user model sees itself as "assistant"
-        user_view: list[dict] = []
-        for msg in conversation:
-            if msg.get("type") == "message":
-                role = msg.get("role", "")
-                content = msg.get("content", "")
-                if role == "user":
-                    user_view.append(
-                        {"role": "assistant", "content": content, "type": "message"}
-                    )
-                elif role == "assistant":
-                    user_view.append(
-                        {"role": "user", "content": content, "type": "message"}
-                    )
-                else:
-                    user_view.append(msg)
-
-        if user_prompt:
-            user_view.append(
-                {"role": "user", "content": user_prompt, "type": "message"}
-            )
-
-        response_json, cookies = await self._call_model(
-            model_server_name=self.config.user_model_server.name,
-            system_instructions=user_agent_system_prompt,
-            conversation=user_view,
-            cookies=cookies,
-        )
-
-        user_text = _extract_text_from_response(response_json)
-
-        if user_text:
-            conversation.append(
-                {"role": "user", "content": user_text, "type": "message"}
-            )
-
-        return user_text, conversation, cookies
-
     async def responses(
         self,
         request: Request,
@@ -306,220 +145,100 @@ class PatronusDialogAgent(SimpleResponsesAPIAgent):
         body: NeMoGymResponseCreateParamsNonStreaming = Body(),
     ) -> NeMoGymResponse:
         """Not directly used — dialog agent uses /run for the full loop."""
-        raise NotImplementedError(
-            "PatronusDialogAgent does not support /v1/responses directly. Use /run."
+        raise NotImplementedError("PatronusDialogAgent does not support /v1/responses directly. Use /run.")
+
+    async def run(self, request: Request, body: PatronusDialogRunRequest) -> PatronusDialogVerifyResponse:
+        """Full dual-control dialog loop: seed -> dialog -> verify -> close."""
+
+        # Server handles
+        resources_server = ServerHandle(self.server_client, self.config.resources_server.name, request.cookies)
+        assistant_model_server = ServerHandle(self.server_client, self.config.model_server.name)
+        user_model_server = ServerHandle(self.server_client, self.config.user_model_server.name)
+
+        # Seed session
+        seed = await resources_server.post("/seed_session", body, response_cls=SeedSessionResponse)
+        max_turns = min(seed.max_turns, self.config.max_turns)
+        logger.info(
+            f"Dialog session seeded: assistant_tools={len(seed.assistant_tool_schemas)}, "
+            f"user_tools={len(seed.user_tool_schemas)}, max_turns={max_turns}"
         )
 
-    async def run(
-        self, request: Request, body: PatronusDialogRunRequest
-    ) -> PatronusDialogVerifyResponse:
-        """Full dual-control dialog loop: seed -> user/assistant turns -> verify."""
-        resources_cookies = request.cookies
-
-        # 1. Seed session on resource server
-        seed_response = await self.server_client.post(
-            server_name=self.config.resources_server.name,
-            url_path="/seed_session",
-            json=body.model_dump(),
-            cookies=resources_cookies,
+        # Create agents and run dialog
+        user_agent = Agent(
+            system_prompt=seed.user_agent_system_prompt,
+            model=user_model_server,
+            resources=resources_server,
+            tool_schemas=seed.user_tool_schemas,
         )
-        await raise_for_status(seed_response)
-        seed_data = await get_response_json(seed_response)
-        resources_cookies = {**resources_cookies, **seed_response.cookies}
-
-        assistant_model_cookies = None
-        user_model_cookies = None
-
-        try:
-            return await self._run_dialog(
-                body=body,
-                seed_data=seed_data,
-                resources_cookies=resources_cookies,
-                assistant_model_cookies=assistant_model_cookies,
-                user_model_cookies=user_model_cookies,
-            )
-        finally:
-            # Always close the session to free resources
-            try:
-                await self.server_client.post(
-                    server_name=self.config.resources_server.name,
-                    url_path="/close",
-                    json={},
-                    cookies=resources_cookies,
-                )
-            except Exception:
-                logger.warning("Failed to close resource server session")
-
-    async def _run_dialog(
-        self,
-        *,
-        body: PatronusDialogRunRequest,
-        seed_data: dict,
-        resources_cookies: Any,
-        assistant_model_cookies: Any,
-        user_model_cookies: Any,
-    ) -> PatronusDialogVerifyResponse:
-        """Inner dialog loop, separated so /run can wrap it in try/finally."""
-        assistant_agent_system_prompt = seed_data["assistant_agent_system_prompt"]
-        user_agent_system_prompt = seed_data["user_agent_system_prompt"]
-        user_agent_user_prompt = seed_data["user_agent_user_prompt"]
-        tools = seed_data.get("tool_schemas", [])
-        max_turns = min(seed_data.get("max_turns", 50), self.config.max_turns)
-        stop_token = self.config.stop_token
-
-        # Extract sampling params from the original request so model calls use
-        # the same temperature/top_p that NeMo RL's generation config expects.
-        rcp_dict = body.responses_create_params.model_dump(include={"temperature", "top_p"}, exclude_none=True)
-        sampling_params = rcp_dict or None
-
-        logger.info(f"Dialog session seeded: tools={len(tools)}, max_turns={max_turns}")
-
-        # 2. Conversation state
-        conversation: list[dict] = []
-        all_outputs: list[dict] = []
-        dialog_transcript: list[dict] = []
-
-        # 3. First user turn
-        user_text, conversation, user_model_cookies = await self._run_user_turn(
-            user_agent_system_prompt=user_agent_system_prompt,
-            conversation=conversation,
-            user_prompt=user_agent_user_prompt,
-            cookies=user_model_cookies,
+        assistant_agent = Agent(
+            system_prompt=seed.assistant_agent_system_prompt,
+            model=assistant_model_server,
+            resources=resources_server,
+            tool_schemas=seed.assistant_tool_schemas,
         )
-        # First user message goes into input (not output) — it's the prompt to the assistant
-        dialog_transcript.append({"role": "user", "content": user_text})
+        controller = DialogController(
+            user=user_agent,
+            assistant=assistant_agent,
+            max_turns=max_turns,
+            stop_token=self.config.stop_token,
+        )
 
-        if stop_token in (user_text or ""):
-            logger.info("Stop token found in first user message")
+        await controller.run(seed.user_agent_user_prompt)
 
-        # 4. Turn loop
-        for turn in range(max_turns):
-            # 4a. Assistant turn (with tool calling)
-            (
-                assistant_text,
-                conversation,
-                assistant_model_cookies,
-                resources_cookies,
-            ) = await self._run_assistant_turn(
-                assistant_agent_system_prompt=assistant_agent_system_prompt,
-                conversation=conversation,
-                tools=tools,
-                all_outputs=all_outputs,
-                model_cookies=assistant_model_cookies,
-                resources_cookies=resources_cookies,
-                sampling_params=sampling_params or None,
-            )
-
-            if assistant_text:
-                dialog_transcript.append(
-                    {"role": "assistant", "content": assistant_text}
-                )
-
-            if stop_token in (assistant_text or ""):
-                logger.info(f"Stop token in assistant response at turn {turn}")
-                break
-
-            # 4b. User turn
-            user_text, conversation, user_model_cookies = await self._run_user_turn(
-                user_agent_system_prompt=user_agent_system_prompt,
-                conversation=conversation,
-                cookies=user_model_cookies,
-            )
-            all_outputs.append(
-                {"role": "user", "content": user_text or "", "type": "message"}
-            )
-            if user_text:
-                dialog_transcript.append({"role": "user", "content": user_text})
-
-            if stop_token in (user_text or ""):
-                logger.info(f"Stop token in user response at turn {turn}")
-                break
-        else:
-            logger.info(f"Max turns ({max_turns}) reached")
-
-        # 5. Build the 3 histories for verify
-
-        # Dialog history: full conversation (both agents + tool calls)
-        dialog_history = list(conversation)
-
-        # Assistant history: system prompt + conversation from assistant's perspective
-        assistant_history = [
-            {
-                "role": "developer",
-                "content": assistant_agent_system_prompt,
-                "type": "message",
-            },
-            *conversation,
-        ]
-
-        # User history: system prompt + conversation with flipped roles (no tool calls)
-        user_agent_trajectory = [
-            {
-                "role": "developer",
-                "content": user_agent_system_prompt,
-                "type": "message",
-            },
-        ]
-        for msg in conversation:
-            if msg.get("type") == "message":
-                role = msg.get("role", "")
-                content = msg.get("content", "")
-                if role == "user":
-                    user_agent_trajectory.append(
-                        {"role": "assistant", "content": content, "type": "message"}
-                    )
-                elif role == "assistant":
-                    user_agent_trajectory.append(
-                        {"role": "user", "content": content, "type": "message"}
-                    )
-
-        # 6. Build NeMoGymResponse
-        response_dict = _get_default_response_object()
-        response_dict["output"] = all_outputs
-        response_dict["model"] = "patronus-dialog-agent"
-
-        # 7. Build responses_create_params from assistant's perspective
-        first_user_message = conversation[0]["content"] if conversation else ""
-        input_messages = [
-            {
-                "role": "developer",
-                "content": assistant_agent_system_prompt,
-                "type": "message",
-            },
-            {"role": "user", "content": first_user_message, "type": "message"},
-        ]
-
-        # 8. Verify — send the 3 histories directly
+        # Verify
         verify_body = {
-            "dialog_history": dialog_history,
-            "assistant_history": assistant_history,
-            "user_history": user_agent_trajectory,
+            "dialog_history": [item.model_dump(mode="json") for item in controller.history],
+            "assistant_history": [item.model_dump(mode="json") for item in assistant_agent.history],
+            "user_history": [item.model_dump(mode="json") for item in user_agent.history],
         }
+        verify_json = await resources_server.post("/verify", verify_body)
 
-        verify_response = await self.server_client.post(
-            server_name=self.config.resources_server.name,
-            url_path="/verify",
-            json=verify_body,
-            cookies=resources_cookies,
+        # Build typed response
+        # responses_create_params = assistant's initial input (system prompt + first user message)
+        assistant_history = assistant_agent.history
+        first_user_idx = next(
+            (i for i, item in enumerate(assistant_history) if getattr(item, "role", None) == "user"),
+            0,
         )
-        await raise_for_status(verify_response)
-        verify_json = await get_response_json(verify_response)
+        responses_create_params = NeMoGymResponseCreateParamsNonStreaming(
+            input=assistant_history[: first_user_idx + 1],
+            tools=seed.assistant_tool_schemas,
+        )
 
-        # 9. Build final response
-        result = {
-            **verify_json,
-            "responses_create_params": {
-                "input": input_messages,
-                "tools": tools,
-            },
-            "response": response_dict,
-            "user_agent_trajectory": user_agent_trajectory,
-            "dialog_transcript": dialog_transcript,
-        }
+        response_dict = _get_default_response_object()
+        # output = everything after the initial input (system prompt + first user message)
+        response_dict["output"] = [item.model_dump(mode="json") for item in assistant_history[first_user_idx + 1 :]]
+        response = NeMoGymResponse.model_validate(response_dict)
 
-        logger.info(f"Dialog completed: reward={verify_json.get('reward', 'N/A')}")
+        reward = verify_json.get("reward", 0.0)
+        reward_details = verify_json.get("reward_details", {})
 
-        return PatronusDialogVerifyResponse.model_validate(result)
+        # Compute average over all sub-reward scores
+        all_scores = [
+            r.get("score", 0.0)
+            for results in reward_details.values()
+            for r in results
+            if r.get("score") is not None
+        ]
+        reward_avg = sum(all_scores) / len(all_scores) if all_scores else 0.0
+
+        result = PatronusDialogVerifyResponse(
+            responses_create_params=responses_create_params,
+            response=response,
+            reward=reward,
+            reward_avg=reward_avg,
+            reward_explanation=_build_reward_explanation(reward, reward_details),
+            reward_details=reward_details,
+            user_agent_trajectory=[item.model_dump(mode="json") for item in user_agent.history],
+            dialog_transcript=[item.model_dump(mode="json") for item in controller.history],
+        )
+
+        logger.info(f"Dialog completed: reward={result.reward}")
+
+        # Close session
+        await resources_server.post("/close")
+
+        return result
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ from asyncio import run
 
 from nemo_gym.server_utils import ServerClient
 
+
 server_client = ServerClient.load_from_global_config()
 
 
