@@ -79,7 +79,7 @@ case "$ALGORITHM" in
         DEPS=patronus/scripts/dependencies
         cp -r "$DEPS/resources_servers/patronus_dialog"        "$NEMO_GYM/resources_servers/"
         cp -r "$DEPS/responses_api_agents/patronus_dialog_agent" "$NEMO_GYM/responses_api_agents/"
-        cp -r "$DEPS/responses_api_models/vllm_model"          "$NEMO_GYM/responses_api_models/"
+#        cp -r "$DEPS/responses_api_models/vllm_model"          "$NEMO_GYM/responses_api_models/"
         cp -r "$DEPS/patronus-nemo-gym-integrations"            "$NEMO_GYM/"
 
         uv pip install "$DEPS/patronus-nemo-gym-integrations"

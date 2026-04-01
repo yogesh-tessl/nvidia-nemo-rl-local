@@ -1,2 +1,2 @@
 -e nemo-gym[dev] @ ../../
-patronus-nemo-gym-integrations[mcp] @ file://../../patronus-nemo-gym-integrations
+patronus-nemo-gym-integrations[mcp] @ git+ssh://git@github.com/patronus-ai/patronus-nemo-gym-integrations.git@66b581abf9d0729fab7461015c6b38c5b388e76a

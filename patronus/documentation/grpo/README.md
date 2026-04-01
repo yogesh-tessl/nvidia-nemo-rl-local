@@ -18,7 +18,7 @@ GRPO is a reinforcement learning algorithm that generates multiple responses per
 | Loss | NLLLoss (next-token) | ClippedPGLossFn (clipped ratio + KL penalty) |
 | Reference model | Not needed | Yes (for KL divergence penalty) |
 | Data | messages (full conversations) | prompts only (+ ground truth for environment) |
-| Environments | None | MathEnv, CodeEnv, VLMEnv, RewardModelEnv, NemoGym |
+| Environments | None | MathEnv, CodeEnv, VLMEnv, RewardModelEnv, NemoGym/Dialog |
 
 ## Quick Start
 
@@ -55,3 +55,6 @@ uv run examples/run_grpo.py --config examples/configs/grpo_math_1B.yaml
 - [Framework Overview](../nemo/overview.md) -- how GRPO fits into NeMo RL
 - [SFT Documentation](../sft/README.md) -- supervised fine-tuning alternative
 - [VLM Differences](../vlm/vlm-differences.md) -- VLM-specific changes for GRPO
+- [Dialog Walkthrough](../envs/grpo-dialog-walkthrough.md) -- dual-agent dialog environment via NeMo-Gym
+- [Wordle Walkthrough](../envs/grpo-wordle-walkthrough.md) -- native game environment step-by-step
+- [Codebase Exploration](../envs/grpo-codebase-exploration.md) -- Docker MCP environment (disabled on EKS)

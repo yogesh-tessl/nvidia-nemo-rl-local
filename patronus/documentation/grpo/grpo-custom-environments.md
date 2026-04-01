@@ -57,12 +57,14 @@ class EnvironmentInterface(abc.ABC, Generic[MetadataT]):
 
 ```python
 ENV_REGISTRY: Dict[str, EnvRegistryEntry] = {
-    "math":         {"actor_class_fqn": "nemo_rl.environments.math_environment.MathEnvironment"},
-    "code":         {"actor_class_fqn": "nemo_rl.environments.code_environment.CodeEnvironment"},
-    "reward_model": {"actor_class_fqn": "nemo_rl.environments.reward_model_environment.RewardModelEnvironment"},
-    "vlm":          {"actor_class_fqn": "nemo_rl.environments.vlm_environment.VLMEnvironment"},
-    "nemo_gym":     {"actor_class_fqn": "nemo_rl.environments.nemo_gym.NemoGym"},
-    # ...
+    "math_default":   {"actor_class_fqn": "nemo_rl.environments.math_environment.MathEnvironment"},
+    "math":           {"actor_class_fqn": "nemo_rl.environments.math_environment.MathEnvironment"},
+    "math_multi_reward": {"actor_class_fqn": "nemo_rl.environments.math_environment.MathMultiRewardEnvironment"},
+    "code":           {"actor_class_fqn": "nemo_rl.environments.code_environment.CodeEnvironment"},
+    "reward_model":   {"actor_class_fqn": "nemo_rl.environments.reward_model_environment.RewardModelEnvironment"},
+    "code_jaccard":   {"actor_class_fqn": "nemo_rl.environments.code_jaccard_environment.CodeJaccardEnvironment"},
+    "vlm":            {"actor_class_fqn": "nemo_rl.environments.vlm_environment.VLMEnvironment"},
+    # Note: "nemo_gym" is registered at runtime via create_env(), not in the static registry
 }
 ```
 

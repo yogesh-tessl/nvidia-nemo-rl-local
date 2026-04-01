@@ -14,12 +14,6 @@ from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 
 from fastapi import FastAPI, Request
 from gym_dialog.registry import ENVIRONMENT_CLASSES
-from nemo_gym.base_resources_server import (
-    BaseResourcesServerConfig,
-    BaseSeedSessionRequest,
-    BaseSeedSessionResponse,
-    SimpleResourcesServer,
-)
 from openai.types.responses import FunctionToolParam
 from patronus_gym.rewards import History
 from pydantic import BaseModel, ConfigDict, Field
@@ -32,6 +26,22 @@ from pydantic_ai.messages import (
     ToolReturnPart,
     UserPromptPart,
 )
+
+from nemo_gym.base_resources_server import (
+    BaseResourcesServerConfig,
+    BaseSeedSessionRequest,
+    BaseSeedSessionResponse,
+    SimpleResourcesServer,
+)
+from nemo_gym.openai_utils import (
+    NeMoGymEasyInputMessage,
+    NeMoGymFunctionCallOutput,
+    NeMoGymResponseFunctionToolCall,
+    NeMoGymResponseOutputItem,
+    NeMoGymResponseOutputMessage,
+    NeMoGymResponseOutputText,
+)
+
 
 logger = logging.getLogger(__name__)
 
@@ -194,16 +204,17 @@ class PatronusDialogSeedSessionResponse(BaseSeedSessionResponse):
     assistant_agent_system_prompt: str
     user_agent_system_prompt: str
     user_agent_user_prompt: str
-    tool_schemas: list[FunctionToolParam]
+    assistant_tool_schemas: list[FunctionToolParam]
+    user_tool_schemas: list[FunctionToolParam]
     max_turns: int
 
 
 class PatronusDialogVerifyRequest(BaseModel):
     """Custom verify request with pre-built histories for each reward group."""
 
-    dialog_history: list[dict[str, Any]]
-    assistant_history: list[dict[str, Any]]
-    user_history: list[dict[str, Any]]
+    dialog_history: list[NeMoGymResponseOutputItem]
+    assistant_history: list[NeMoGymResponseOutputItem]
+    user_history: list[NeMoGymResponseOutputItem]
 
 
 class PatronusDialogVerifyResponse(BaseModel):
@@ -225,63 +236,39 @@ class PatronusDialogToolResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-def _messages_to_history(messages: list[dict[str, Any]]) -> History:
-    """Convert a list of message dicts to a pydantic_ai History.
-
-    Each dict has 'role' and 'content'. Messages with role 'assistant' become
-    ModelResponse, all others become ModelRequest. Tool calls/results are
-    represented as function_call/function_call_output types.
-    """
-    pyd_messages = []
-    for msg in messages:
-        msg_type = msg.get("type", "message")
-        role = msg.get("role", "")
-        content = msg.get("content", "")
-
-        if msg_type == "function_call":
-            tool_name = msg.get("name", "")
-            arguments = msg.get("arguments", "{}")
-            call_id = msg.get("call_id", "")
-            try:
-                args_dict = (
-                    json.loads(arguments) if isinstance(arguments, str) else arguments
-                )
-            except json.JSONDecodeError:
-                args_dict = arguments
-            pyd_messages.append(
-                ModelResponse(
-                    parts=[
-                        ToolCallPart(
-                            tool_name=tool_name, args=args_dict, tool_call_id=call_id
-                        )
-                    ]
-                )
+def _messages_to_history(messages: list[NeMoGymResponseOutputItem]) -> History:
+    """Convert NeMo-Gym output items to a pydantic_ai History for reward evaluation."""
+    pyd_msgs: list[ModelRequest | ModelResponse] = []
+    for item in messages:
+        if isinstance(item, NeMoGymResponseFunctionToolCall):
+            args = json.loads(item.arguments) if isinstance(item.arguments, str) else item.arguments
+            pyd_msgs.append(
+                ModelResponse(parts=[ToolCallPart(tool_name=item.name, args=args, tool_call_id=item.call_id)])
             )
-        elif msg_type == "function_call_output":
-            call_id = msg.get("call_id", "")
-            output = msg.get("output", "")
-            pyd_messages.append(
-                ModelRequest(
-                    parts=[
-                        ToolReturnPart(
-                            tool_name="", content=output, tool_call_id=call_id
-                        )
-                    ]
-                )
+        elif isinstance(item, NeMoGymFunctionCallOutput):
+            pyd_msgs.append(
+                ModelRequest(parts=[ToolReturnPart(tool_name="", content=item.output, tool_call_id=item.call_id)])
             )
-        elif role == "assistant":
-            pyd_messages.append(ModelResponse(parts=[TextPart(content=content)]))
-        elif role in ("system", "developer"):
-            pyd_messages.append(ModelRequest(parts=[SystemPromptPart(content=content)]))
-        else:
-            pyd_messages.append(ModelRequest(parts=[UserPromptPart(content=content)]))
+        elif isinstance(item, NeMoGymResponseOutputMessage):
+            # Extract text from structured content blocks
+            text = ""
+            for part in item.content:
+                if isinstance(part, NeMoGymResponseOutputText):
+                    text = part.text
+                    break
+            pyd_msgs.append(ModelResponse(parts=[TextPart(content=text)]))
+        elif isinstance(item, NeMoGymEasyInputMessage):
+            if item.role in ("system", "developer"):
+                pyd_msgs.append(ModelRequest(parts=[SystemPromptPart(content=str(item.content))]))
+            elif item.role == "assistant":
+                pyd_msgs.append(ModelResponse(parts=[TextPart(content=str(item.content))]))
+            else:
+                pyd_msgs.append(ModelRequest(parts=[UserPromptPart(content=str(item.content))]))
 
-    return History(messages=pyd_messages)
+    return History(messages=pyd_msgs)
 
 
-async def _run_reward_funcs(
-    reward_funcs: list[Callable], history: History
-) -> list[dict[str, Any]]:
+async def _run_reward_funcs(reward_funcs: list[Callable], history: History) -> list[dict[str, Any]]:
     """Run reward functions and collect results."""
     results = []
     for func in reward_funcs:
@@ -290,17 +277,14 @@ async def _run_reward_funcs(
             if reward is not None:
                 results.append(
                     {
-                        "name": reward.reward_name
-                        or getattr(func, "__name__", "unknown"),
+                        "name": reward.reward_name or getattr(func, "__name__", "unknown"),
                         "score": reward.score,
                         "success": reward.success,
                         "explanation": reward.explanation,
                     }
                 )
         except Exception as e:
-            logger.warning(
-                f"Reward function {getattr(func, '__name__', '?')} failed: {e}"
-            )
+            logger.warning(f"Reward function {getattr(func, '__name__', '?')} failed: {e}")
             results.append(
                 {
                     "name": getattr(func, "__name__", "unknown"),
@@ -340,45 +324,38 @@ class PatronusDialogResourcesServer(SimpleResourcesServer):
 
         session_id = request.session.get("session_id", "default")
         self.session_envs[session_id] = env
-        self.session_tools[session_id] = {
-            tool.__name__: tool for tool in env.assistant_tools()
-        }
+        all_tools = {tool.__name__: tool for tool in env.assistant_tools() + env.user_tools()}
+        self.session_tools[session_id] = all_tools
 
-        tool_schemas = [
-            FunctionToolParam(**callable_to_tool_schema(tool))
-            for tool in env.assistant_tools()
-        ]
+        assistant_tool_schemas = [FunctionToolParam(**callable_to_tool_schema(tool)) for tool in env.assistant_tools()]
+        user_tool_schemas = [FunctionToolParam(**callable_to_tool_schema(tool)) for tool in env.user_tools()]
 
         logger.info(
             f"Seeded session {session_id}: domain={domain}, "
-            f"tools={len(tool_schemas)}, max_turns={env.max_turns()}"
+            f"assistant_tools={len(assistant_tool_schemas)}, "
+            f"user_tools={len(user_tool_schemas)}, max_turns={env.max_turns()}"
         )
 
         return PatronusDialogSeedSessionResponse(
             assistant_agent_system_prompt=env.assistant_agent_system_prompt(),
             user_agent_system_prompt=env.user_agent_system_prompt(),
             user_agent_user_prompt=env.user_agent_user_prompt(),
-            tool_schemas=tool_schemas,
+            assistant_tool_schemas=assistant_tool_schemas,
+            user_tool_schemas=user_tool_schemas,
             max_turns=env.max_turns(),
         )
 
-    async def execute_tool(
-        self, request: Request, body: PatronusDialogToolRequest
-    ) -> PatronusDialogToolResponse:
+    async def execute_tool(self, request: Request, body: PatronusDialogToolRequest) -> PatronusDialogToolResponse:
         session_id = request.session.get("session_id", "default")
         tools = self.session_tools.get(session_id)
         if not tools:
-            return PatronusDialogToolResponse(
-                result=f"Error: no session found for {session_id}"
-            )
+            return PatronusDialogToolResponse(result=f"Error: no session found for {session_id}")
 
         tool_name = body.tool_name
         tool_fn = tools.get(tool_name)
         if not tool_fn:
             available = list(tools.keys())
-            return PatronusDialogToolResponse(
-                result=f"Error: unknown tool '{tool_name}'. Available: {available}"
-            )
+            return PatronusDialogToolResponse(result=f"Error: unknown tool '{tool_name}'. Available: {available}")
 
         try:
             result = tool_fn(**body.arguments)
@@ -391,9 +368,7 @@ class PatronusDialogResourcesServer(SimpleResourcesServer):
             logger.warning(f"Tool {tool_name} failed: {e}")
             return PatronusDialogToolResponse(result=f"Error: {e}")
 
-    async def verify(
-        self, request: Request, body: PatronusDialogVerifyRequest
-    ) -> PatronusDialogVerifyResponse:
+    async def verify(self, request: Request, body: PatronusDialogVerifyRequest) -> PatronusDialogVerifyResponse:
         session_id = request.session.get("session_id", "default")
         env = self.session_envs.get(session_id)
 
@@ -406,12 +381,8 @@ class PatronusDialogResourcesServer(SimpleResourcesServer):
         user_history = _messages_to_history(body.user_history)
 
         # Run each reward group against its corresponding history
-        dialog_results = await _run_reward_funcs(
-            env.dialog_reward_funcs(), dialog_history
-        )
-        assistant_results = await _run_reward_funcs(
-            env.assistant_reward_funcs(), assistant_history
-        )
+        dialog_results = await _run_reward_funcs(env.dialog_reward_funcs(), dialog_history)
+        assistant_results = await _run_reward_funcs(env.assistant_reward_funcs(), assistant_history)
         user_results = await _run_reward_funcs(env.user_reward_funcs(), user_history)
 
         # Aggregate: all rewards must be 1.0 (pass) or final reward is 0.0
@@ -425,9 +396,7 @@ class PatronusDialogResourcesServer(SimpleResourcesServer):
             "user_rewards": user_results,
         }
 
-        logger.info(
-            f"Verify session {session_id}: reward={aggregate_reward:.3f}, details={reward_details}"
-        )
+        logger.info(f"Verify session {session_id}: reward={aggregate_reward:.3f}, details={reward_details}")
 
         return PatronusDialogVerifyResponse(
             reward=aggregate_reward,

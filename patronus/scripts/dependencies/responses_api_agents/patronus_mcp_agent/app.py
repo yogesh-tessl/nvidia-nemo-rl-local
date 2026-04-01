@@ -13,7 +13,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import asyncio
-import itertools
 import os
 import sys
 from asyncio import Semaphore
@@ -21,27 +20,20 @@ from typing import Any, Callable
 
 import ray
 from fastapi import Body, FastAPI
-from nemo_gym.base_resources_server import BaseRunRequest, BaseVerifyResponse
-from nemo_gym.base_responses_api_agent import (
-    BaseResponsesAPIAgentConfig,
-    SimpleResponsesAPIAgent,
-)
-from nemo_gym.config_types import ModelServerRef, ResourcesServerRef
-from nemo_gym.openai_utils import (
-    NeMoGymResponse,
-    NeMoGymResponseCreateParamsNonStreaming,
-)
-from nemo_gym.server_utils import ServerClient, get_first_server_config_dict
 from pydantic import ConfigDict, Field
+
+from nemo_gym.base_resources_server import BaseRunRequest, BaseVerifyResponse
+from nemo_gym.base_responses_api_agent import BaseResponsesAPIAgentConfig, SimpleResponsesAPIAgent
+from nemo_gym.config_types import ModelServerRef, ResourcesServerRef
+from nemo_gym.openai_utils import NeMoGymResponse, NeMoGymResponseCreateParamsNonStreaming
+from nemo_gym.server_utils import ServerClient, get_first_server_config_dict
 from responses_api_agents.patronus_mcp_agent.utils import get_default_response_object
 
 
 class PatronusMCPAgentConfig(BaseResponsesAPIAgentConfig):
     model_server: ModelServerRef
     resources_server: ResourcesServerRef
-    docker_image: str = Field(
-        description="Docker image used to run the MCP sandbox environment."
-    )
+    docker_image: str = Field(description="Docker image used to run the MCP sandbox environment.")
     container_entrypoint_args: list[str] = Field(
         default_factory=list,
         description="Command executed inside the container to start the MCP server.",
@@ -50,16 +42,8 @@ class PatronusMCPAgentConfig(BaseResponsesAPIAgentConfig):
         default_factory=list,
         description="Host environment variable names forwarded to the container runtime.",
     )
-    max_turns: int = Field(
-        default=20, description="Maximum model-tool loop turns per task run."
-    )
-    concurrency: int = Field(
-        default=3, description="Maximum concurrent /run requests handled by this agent."
-    )
-    container_runtime: str = Field(
-        default="docker",
-        description="Container runtime: docker, singularity, or apptainer.",
-    )
+    max_turns: int = Field(default=20, description="Maximum model-tool loop turns per task run.")
+    concurrency: int = Field(default=3, description="Maximum concurrent /run requests handled by this agent.")
 
 
 class PatronusMCPRunRequest(BaseRunRequest):
@@ -96,7 +80,6 @@ def runner_ray_remote(
 class PatronusMCPAgent(SimpleResponsesAPIAgent):
     config: PatronusMCPAgentConfig
     sem: Semaphore | None = None
-    _url_cycle: itertools.cycle | None = None
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     def model_post_init(self, __context: Any) -> None:
@@ -108,21 +91,15 @@ class PatronusMCPAgent(SimpleResponsesAPIAgent):
         app.post("/run")(self.run)
         return app
 
-    async def responses(
-        self, body: NeMoGymResponseCreateParamsNonStreaming = Body()
-    ) -> NeMoGymResponse:
+    async def responses(self, body: NeMoGymResponseCreateParamsNonStreaming = Body()) -> NeMoGymResponse:
         raise NotImplementedError
 
     async def run(self, body: PatronusMCPRunRequest) -> PatronusMCPVerifyResponse:
         async with self.sem:
-            from patronus_nemo_gym_integrations.pgym_mcp.entrypoint import (
-                run_pgym_mcp_env,
-            )
+            from patronus_nemo_gym_integrations.pgym_mcp.entrypoint import run_pgym_mcp_env
 
             model_server_name = self.config.model_server.name
-            global_config_dict = (
-                ServerClient.load_from_global_config().global_config_dict
-            )
+            global_config_dict = ServerClient.load_from_global_config().global_config_dict
 
             model_server_config = get_first_server_config_dict(
                 global_config_dict,
@@ -133,20 +110,8 @@ class PatronusMCPAgent(SimpleResponsesAPIAgent):
 
             # Use the upstream model API directly (not the NeMo-Gym model server proxy)
             # because the external library's tool schemas may not pass the proxy's strict validation.
-            # NeMo RL sets policy_base_url as a list of URLs (one per DP vLLM instance).
-            # Round-robin across instances so multi-GPU setups get load distribution.
-            policy_base_urls = global_config_dict.get("policy_base_url", "")
-            if isinstance(policy_base_urls, (list, tuple)):
-                if self._url_cycle is None:
-                    self._url_cycle = itertools.cycle(
-                        [str(u) for u in policy_base_urls]
-                    )
-                policy_base_url = next(self._url_cycle)
-            else:
-                policy_base_url = str(policy_base_urls)
-            api_key = global_config_dict.get("policy_api_key", "") or os.getenv(
-                "OPENAI_API_KEY", ""
-            )
+            policy_base_url = global_config_dict.get("policy_base_url", "")
+            api_key = global_config_dict.get("policy_api_key", "") or os.getenv("OPENAI_API_KEY", "")
 
             # Extract task_data from the extra fields on the request body
             body_dict = body.model_dump()
@@ -161,7 +126,7 @@ class PatronusMCPAgent(SimpleResponsesAPIAgent):
 
             params = dict(
                 task_data=task_data,
-                runtime=self.config.container_runtime,
+                runtime="docker",
                 image=self.config.docker_image,
                 cmd=self.config.container_entrypoint_args,
                 env_passthrough=self.config.env_passthrough,
@@ -173,9 +138,7 @@ class PatronusMCPAgent(SimpleResponsesAPIAgent):
             )
 
             try:
-                future = runner_ray_remote.remote(
-                    run_pgym_mcp_env, params, api_key, env_values
-                )
+                future = runner_ray_remote.remote(run_pgym_mcp_env, params, api_key, env_values)
                 result = await asyncio.to_thread(ray.get, future)
 
                 reward = result.get("reward")

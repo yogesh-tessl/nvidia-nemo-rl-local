@@ -63,9 +63,17 @@ env:
     math_verify_impl: "hf_math_verify"  # or "dapo_verifier"
 ```
 
+### MathMultiRewardEnvironment
+
+Multi-reward variant of MathEnvironment with independent normalization per reward component. Supports multiple reward signals (e.g., correctness, integer format, format validation) tracked as `rewards.shape = [batch, num_rewards]`. Registered as `"math_multi_reward"` in ENV_REGISTRY.
+
 ### CodeEnvironment
 
 Executes generated code in a sandbox, compares output to expected results.
+
+### CodeJaccardEnvironment
+
+Variant of CodeEnvironment that uses Jaccard similarity-based rewards instead of binary correctness. Registered as `"code_jaccard"` in ENV_REGISTRY.
 
 ### VLMEnvironment
 
@@ -90,13 +98,17 @@ Uses a separate reward model to score responses (for tasks without rule-based ve
 
 ### NemoGym
 
-Integration with NeMo Gym framework for complex interactive environments.
+Integration with NeMo Gym framework for complex interactive environments. Used by:
+- **Dialog environment**: Dual-agent pattern with policy as assistant and separate user model as environment. Multi-turn conversations with tool calling via gym-dialog-core. See [Dialog Walkthrough](../envs/grpo-dialog-walkthrough.md).
+- **Codebase exploration**: Docker MCP containers for code exploration (currently disabled on EKS). See [Codebase Exploration](../envs/grpo-codebase-exploration.md).
 
 ### Custom Game Environments
 
-For game-like tasks (Wordle, sliding puzzle, etc.), build a custom environment
-that implements `EnvironmentInterface`. See [Building Custom Environments](grpo-custom-environments.md)
-for a step-by-step guide using Wordle as an example.
+For game-like tasks, build a custom environment that implements `EnvironmentInterface`. Built-in examples:
+- **Sliding Puzzle** (`nemo_rl/environments/games/sliding_puzzle.py`): 15-puzzle game, canonical multi-turn game environment example in NeMo RL.
+- **Wordle** (`patronus/scripts/envs/wordle/wordle_env.py`): Word-guessing game with calibrated reward table.
+
+See [Building Custom Environments](grpo-custom-environments.md) for a step-by-step guide using Wordle as an example.
 
 ---
 
