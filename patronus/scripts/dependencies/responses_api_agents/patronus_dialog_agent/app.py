@@ -163,6 +163,18 @@ class PatronusDialogAgent(SimpleResponsesAPIAgent):
             f"user_tools={len(seed.user_tool_schemas)}, max_turns={max_turns}"
         )
 
+        # Extract sampling params (temperature, top_p, etc.) from the incoming
+        # responses_create_params so they propagate to every per-turn model call.
+        # Without this, the colocated vLLM asserts a mismatch between the request
+        # and the GRPO generation config.  Structural fields (input, tools, etc.)
+        # are rebuilt per turn and must not be forwarded.
+        _STRUCTURAL_FIELDS = {"input", "tools", "tool_choice", "model", "instructions"}
+        sampling_params = {
+            k: v
+            for k, v in body.responses_create_params.model_dump(exclude_unset=True).items()
+            if k not in _STRUCTURAL_FIELDS
+        }
+
         # Create agents and run dialog
         user_agent = Agent(
             system_prompt=seed.user_agent_system_prompt,
@@ -175,6 +187,7 @@ class PatronusDialogAgent(SimpleResponsesAPIAgent):
             model=assistant_model_server,
             resources=resources_server,
             tool_schemas=seed.assistant_tool_schemas,
+            sampling_params=sampling_params,
         )
         controller = DialogController(
             user=user_agent,
@@ -203,6 +216,7 @@ class PatronusDialogAgent(SimpleResponsesAPIAgent):
         responses_create_params = NeMoGymResponseCreateParamsNonStreaming(
             input=assistant_history[: first_user_idx + 1],
             tools=seed.assistant_tool_schemas,
+            **sampling_params,
         )
 
         response_dict = _get_default_response_object()
