@@ -80,6 +80,7 @@ checkpointing:
   higher_is_better: true
   keep_top_k: 3
   save_period: 10
+  save_optimizer: true
   checkpoint_must_save_by: null
 
 policy:
@@ -92,7 +93,7 @@ policy:
   train_micro_batch_size: 1
   logprob_batch_size: 1
   generation_batch_size: 16
-  max_total_sequence_length: 4096   # Reduced for low-resource; increase for production
+  max_total_sequence_length: 16384
   precision: "bfloat16"
 
   offload_optimizer_for_logprob: false
@@ -103,7 +104,7 @@ policy:
     env_vars: {}
     cpu_offload: false
     sequence_parallel: false
-    activation_checkpointing: false
+    activation_checkpointing: true
     tensor_parallel_size: 1
     context_parallel_size: 1
     custom_parallel_plan: null
@@ -161,7 +162,7 @@ policy:
       pipeline_parallel_size: 1
       enable_expert_parallel: false
       expert_parallel_size: 1
-      gpu_memory_utilization: 0.6   # Conservative for low-resource; increase with more VRAM
+      gpu_memory_utilization: 0.9   # Dedicated GPU for vLLM, can use most memory
       max_model_len: ${policy.max_total_sequence_length}
       enforce_eager: false
       use_deep_gemm: false
@@ -176,10 +177,10 @@ policy:
       compilation_config:
         use_inductor: false
     colocated:
-      enabled: true
+      enabled: false
       resources:
-        gpus_per_node: null
-        num_nodes: null
+        gpus_per_node: 2
+        num_nodes: 1
 
 data:
   max_input_seq_length: null  # NemoGymDataset doesn't use this
@@ -192,7 +193,7 @@ data:
   train:
     data_path: 3rdparty/Gym-workspace/Gym/resources_servers/patronus_dialog/data/example.jsonl
   validation:
-    data_path: 3rdparty/Gym-workspace/Gym/resources_servers/patronus_dialog/data/example.jsonl
+    data_path: 3rdparty/Gym-workspace/Gym/resources_servers/patronus_dialog/data/car_sales_hard.jsonl
   default:
     dataset_name: NemoGymDataset
     env_name: "nemo_gym"
@@ -213,14 +214,14 @@ env:
 logger:
   log_dir: "logs/grpo-dialog"
   num_val_samples_to_print: 0
-  wandb_enabled: false
+  wandb_enabled: true
   tensorboard_enabled: false
   mlflow_enabled: false
   swanlab_enabled: false
   monitor_gpus: true
   wandb:
     project: "grpo-dialog"
-    name: "dialog"
+    name: "nvidia-car-sales-qwen3-4b"
   tensorboard: {}
   mlflow:
     experiment_name: "grpo-dialog"

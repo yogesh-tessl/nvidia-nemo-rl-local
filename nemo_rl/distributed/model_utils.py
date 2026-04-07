@@ -1411,14 +1411,24 @@ def get_next_token_logprobs_from_logits(
             top_k=sampling_params.top_k if sampling_params is not None else None,
             top_p=sampling_params.top_p if sampling_params is not None else 1.0,
         )
-        # Compute logprobs
-        next_token_logprobs = torch.nn.functional.log_softmax(
-            next_token_logits_wo_last, dim=-1
-        )
+        # Compute logprobs in chunks along sequence dimension to reduce peak memory.
+        # log_softmax over full (batch, seq_len, vocab_size) can exceed GPU memory
+        # for large vocab sizes (e.g. 151K tokens).
         next_tokens = input_ids[:, 1:].cuda()  # Skip first token
-        logprobs = next_token_logprobs.gather(
-            dim=-1, index=next_tokens.unsqueeze(-1)
-        ).squeeze(-1)
+        seq_len = next_token_logits_wo_last.shape[1]
+        chunk_size = min(512, seq_len)
+        logprobs_chunks = []
+        for start in range(0, seq_len, chunk_size):
+            end = min(start + chunk_size, seq_len)
+            chunk_logprobs = torch.nn.functional.log_softmax(
+                next_token_logits_wo_last[:, start:end], dim=-1
+            )
+            chunk_gathered = chunk_logprobs.gather(
+                dim=-1, index=next_tokens[:, start:end].unsqueeze(-1)
+            ).squeeze(-1)
+            logprobs_chunks.append(chunk_gathered)
+            del chunk_logprobs
+        logprobs = torch.cat(logprobs_chunks, dim=1)
 
     return logprobs
 

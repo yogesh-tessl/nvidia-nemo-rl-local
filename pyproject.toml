@@ -78,7 +78,7 @@ vllm = [
   # deep_ep also needs libibverbs-dev
   # sudo apt-get update
   # sudo apt-get install libibverbs-dev
-  "deep_ep @ git+https://github.com/deepseek-ai/DeepEP.git@bfded34800dfec415b71503f8205181de90b2480",
+  # "deep_ep @ git+https://github.com/deepseek-ai/DeepEP.git@bfded34800dfec415b71503f8205181de90b2480",  # disabled: CUDA 12.8/12.9 mismatch
   "vllm==0.17.0",
   "num2words>=0.5.14",
   "flashinfer-python==0.6.4",
