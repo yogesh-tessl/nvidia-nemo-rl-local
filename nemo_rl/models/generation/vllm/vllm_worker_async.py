@@ -330,6 +330,12 @@ class VllmAsyncGenerationWorker(BaseVllmGenerationWorker):
         if maybe_tool_parser_plugin:
             ToolParserManager.import_tool_parser(maybe_tool_parser_plugin)
 
+        # Load reasoning parser plugin if specified (e.g. nano_v3_reasoning_parser.py)
+        maybe_reasoning_parser_plugin = self.cfg["vllm_cfg"].get("reasoning_parser_plugin")
+        if maybe_reasoning_parser_plugin:
+            from vllm.reasoning import ReasoningParserManager
+            ReasoningParserManager.import_reasoning_parser(maybe_reasoning_parser_plugin)
+
         engine_client = self.llm
         model_config = self.llm_async_engine_args.create_model_config()
         base_model_paths = [
