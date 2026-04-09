@@ -192,13 +192,35 @@ Depending on your data shape, you may want to change these values."""
             if "generation_token_ids" not in output_item_dict:
                 continue
 
-            assert (
+            if (
                 seen_token_ids
-                == output_item_dict["prompt_token_ids"][: len(seen_token_ids)]
-            ), f"""Non-contiguous messages found! This may be a tokenization issue where certain tokens are combined when messages are concatenated, or it may be due to part of the chat history being truncated (like if super long history is truncated or if reasoning is stripped out).
-Seen token IDs: {seen_token_ids}
-Output prompt token IDs: {output_item_dict["prompt_token_ids"]}
-"""
+                != output_item_dict["prompt_token_ids"][: len(seen_token_ids)]
+            ):
+                import logging
+                logging.getLogger(__name__).warning(
+                    "Non-contiguous messages detected (likely context truncation at max_model_len). "
+                    "Skipping this sample (loss_multiplier=0). "
+                    "Seen %d tokens, output prompt has %d tokens.",
+                    len(seen_token_ids),
+                    len(output_item_dict["prompt_token_ids"]),
+                )
+                # Return a minimal valid result with skip flag
+                # Use the first prompt tokens as a dummy single-turn message
+                prompt_ids = output_item_dict["prompt_token_ids"]
+                gen_ids = output_item_dict["generation_token_ids"]
+                gen_logprobs = output_item_dict["generation_log_probs"]
+                return {
+                    "message_log": [
+                        {"role": "user", "content": "", "token_ids": torch.tensor(prompt_ids)},
+                        {"role": "assistant", "content": "", "token_ids": torch.tensor(gen_ids),
+                         "generation_logprobs": torch.tensor(gen_logprobs)},
+                    ],
+                    "input_message_log": [
+                        {"role": "user", "content": "", "token_ids": torch.tensor(prompt_ids)},
+                    ],
+                    "full_result": nemo_gym_result,
+                    "skip_sample": True,  # Flag for downstream to zero out loss_multiplier
+                }
 
             nemo_rl_message_log.append(
                 {

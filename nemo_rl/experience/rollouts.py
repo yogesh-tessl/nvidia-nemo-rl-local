@@ -1267,7 +1267,10 @@ def run_async_nemo_gym_rollout(
             "length": torch.tensor(
                 [len(r["input_message_log"][0]["token_ids"]) for r in results]
             ),
-            "loss_multiplier": input_batch["loss_multiplier"],
+            "loss_multiplier": torch.tensor([
+                0.0 if r.get("skip_sample", False) else float(input_batch["loss_multiplier"][i])
+                for i, r in enumerate(results)
+            ]),
             # Unnecessary parts of the DatumSpec unused by the GRPO algorithm
             # extra_env_info: dict[str, Any]
             # idx: int

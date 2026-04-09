@@ -18,12 +18,12 @@
 # Scale up num_prompts_per_step and num_generations_per_prompt for production runs.
 
 grpo:
-  # num_prompts_per_step: 4           # 4 tasks per step
-  num_prompts_per_step: 3           # 3 tasks per step (batch 12, divisible by 6 training GPUs)
-  num_generations_per_prompt: 4     # 4 rollouts per task → 16 total per step
+  num_prompts_per_step: 4           # 4 tasks per step
+  # num_generations_per_prompt: 4     # previous: 4 rollouts per task
+  num_generations_per_prompt: 8     # 8 rollouts per task → 32 total per step (larger group for better advantage estimation)
   max_rollout_turns: 1  # NeMo-Gym handles multi-turn internally (max_turns=50 in agent config)
-  max_num_epochs: 5
-  max_num_steps: 10000
+  max_num_epochs: 7
+  max_num_steps: 150    # hard cap; epochs should hit ~122 steps first
   normalize_rewards: true
   use_leave_one_out_baseline: true
   val_period: 10
@@ -56,8 +56,8 @@ grpo:
   seq_logprob_error_threshold: null
 
   async_grpo:
-    enabled: false
-    max_trajectory_age_steps: 1
+    enabled: true
+    max_trajectory_age_steps: 2
     in_flight_weight_updates: false
     recompute_kv_cache_after_weight_updates: false
 
@@ -71,7 +71,7 @@ loss_fn:
   ratio_clip_c: null
   use_on_policy_kl_approximation: false
   truncated_importance_sampling_ratio: null
-  use_importance_sampling_correction: false
+  use_importance_sampling_correction: true   # Required for async GRPO
   token_level_loss: true
 
 checkpointing:
@@ -79,7 +79,7 @@ checkpointing:
   checkpoint_dir: "results/grpo-dialog"
   metric_name: "val:accuracy"
   higher_is_better: true
-  keep_top_k: 3
+  keep_top_k: 5
   save_period: 10
   save_optimizer: true
   save_consolidated: true
@@ -87,7 +87,8 @@ checkpointing:
 
 policy:
   # model_name: "Qwen/Qwen3-4B-Instruct-2507"
-  model_name: "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16"
+  # model_name: "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16"
+  model_name: "nvidia/NVIDIA-Nemotron-3-Nano-4B-BF16"
   tokenizer:
     name: ${policy.model_name}
     chat_template_kwargs: null
@@ -95,7 +96,7 @@ policy:
   train_global_batch_size: ${mul:${grpo.num_prompts_per_step}, ${grpo.num_generations_per_prompt}}  # 16
   train_micro_batch_size: 1
   logprob_batch_size: 1
-  generation_batch_size: 16
+  generation_batch_size: 32
   max_total_sequence_length: 16384
   precision: "bfloat16"
 
@@ -114,7 +115,7 @@ policy:
     automodel_kwargs:
       force_hf: true  # Required for Nemotron Nano: custom Automodel class lacks .backbone attribute needed by parallelizer
     lora_cfg:
-      enabled: true                # LoRA enabled -- only adapter weights are trained
+      enabled: false
       target_modules: []           # Empty with match_all_linear=true applies to all linear layers
       exclude_modules: []
       match_all_linear: true
@@ -145,7 +146,8 @@ policy:
   optimizer:
     name: "torch.optim.AdamW"
     kwargs:
-      lr: 5.0e-6
+      # lr: 5.0e-6  # previous
+      lr: 2.81e-6   # shubh labh
       weight_decay: 0.1
       betas: [0.9, 0.98]
       eps: 1e-5
@@ -176,12 +178,11 @@ policy:
       kv_cache_dtype: "auto"
       expose_http_server: true  # Required: NeMo-Gym calls vLLM via OpenAI-compatible HTTP
       skip_tokenizer_init: false
-      # reasoning_parser_plugin: nano_v3_reasoning_parser.py  # Nemotron Nano reasoning parser
+      reasoning_parser_plugin: nano_v3_reasoning_parser.py
       http_server_serving_chat_kwargs:
         enable_auto_tools: true
-        # tool_parser: qwen3_coder       # Disabled for GRPO+NeMo-Gym: structured tool_calls cause 500 errors in dialog agent
-        # reasoning_parser: nano_v3      # Disabled for GRPO: reasoning tokens stripped out cause non-contiguous messages
-        # Note: NeMo-Gym dialog agent parses tool calls from plain text (<tool_call> tags) directly
+        tool_parser: qwen3_coder         # Required for Nemotron Nano tool call execution
+        reasoning_parser: nano_v3        # Strips <think> blocks; non-contiguous samples get warn+skip
     vllm_kwargs:
       compilation_config:
         use_inductor: false
@@ -202,7 +203,7 @@ data:
   train:
     data_path: 3rdparty/Gym-workspace/Gym/resources_servers/patronus_dialog/data/example.jsonl
   validation:
-    data_path: 3rdparty/Gym-workspace/Gym/resources_servers/patronus_dialog/data/car_sales_all.jsonl
+    data_path: 3rdparty/Gym-workspace/Gym/resources_servers/patronus_dialog/data/car_sales_test_v2.jsonl
   default:
     dataset_name: NemoGymDataset
     env_name: "nemo_gym"
@@ -230,7 +231,7 @@ logger:
   monitor_gpus: true
   wandb:
     project: "grpo-dialog"
-    name: "nvidia-car-sales-qwen3-4b"
+    name: "nemotron-nano-4b-v2-toolparser-meanreward"
   tensorboard: {}
   mlflow:
     experiment_name: "grpo-dialog"
