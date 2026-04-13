@@ -56,3 +56,4 @@ code_snapshots*/
 .claude/review-memory/
 COMPACTION_RECOVERY_CRITICALS.md
 COMPACTION_RECOVERY_CRITICALS.md
+auto_restart_training.sh
