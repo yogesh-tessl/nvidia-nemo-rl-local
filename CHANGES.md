@@ -4,28 +4,44 @@ Patches and extensions made to NeMo-RL for multi-turn tool-calling dialog traini
 
 ## NeMo-RL Code Changes
 
-### Chunked log_softmax (`nemo_rl/distributed/model_utils.py`)
+### Chunked log_softmax
+[`nemo_rl/distributed/model_utils.py#L34-L1419`](https://github.com/patronus-ai/nvidia-nemo-rl-local/blob/yoshinari/grpo-dialog-v3-lora-refit-fix/nemo_rl/distributed/model_utils.py#L34)
+
 Full `log_softmax` on `(seq_len, vocab_size)` tensors OOMs for large vocabularies (e.g., `(8192, 151936)` = ~4.6GB). We chunk 512 positions at a time.
 
-### Async trajectory collector epoch wrapping (`nemo_rl/algorithms/async_utils.py`)
+### Async trajectory collector epoch wrapping
+[`nemo_rl/algorithms/async_utils.py#L404`](https://github.com/patronus-ai/nvidia-nemo-rl-local/blob/yoshinari/grpo-dialog-v3-lora-refit-fix/nemo_rl/algorithms/async_utils.py#L404)
+
 `AsyncTrajectoryCollector._collection_loop` iterated the dataloader once (single epoch) and silently stopped. The synchronous GRPO path wraps this in `while current_epoch < max_num_epochs`, but the async path didn't. With small datasets the collector exhausts within one epoch and training stalls forever. Fixed by wrapping in `while self.running and epoch < max_num_epochs`.
 
-### Non-contiguous token assertion → warn+skip (`nemo_rl/environments/nemo_gym.py`)
+### Non-contiguous token assertion → warn+skip
+[`nemo_rl/environments/nemo_gym.py#L201`](https://github.com/patronus-ai/nvidia-nemo-rl-local/blob/yoshinari/grpo-dialog-v3-lora-refit-fix/nemo_rl/environments/nemo_gym.py#L201)
+
 The reasoning parser strips `<think>` tokens, making the token sequence non-contiguous. Converted the assertion to a warning and set `loss_multiplier=0` to skip affected samples.
 
-### Non-monotonic trajectory → warn+skip (`nemo_rl/models/generation/vllm/vllm_worker_async.py`)
+### Non-monotonic trajectory → warn+skip
+[`nemo_rl/models/generation/vllm/vllm_worker_async.py#L115`](https://github.com/patronus-ai/nvidia-nemo-rl-local/blob/yoshinari/grpo-dialog-v3-lora-refit-fix/nemo_rl/models/generation/vllm/vllm_worker_async.py#L115)
+
 The tool parser restructures token IDs, breaking monotonicity assumptions. Same warn+skip approach.
 
-### Loss multiplier for skipped samples (`nemo_rl/experience/rollouts.py`)
+### Loss multiplier for skipped samples
+[`nemo_rl/experience/rollouts.py#L1271`](https://github.com/patronus-ai/nvidia-nemo-rl-local/blob/yoshinari/grpo-dialog-v3-lora-refit-fix/nemo_rl/experience/rollouts.py#L1271)
+
 `loss_multiplier=0` for samples skipped due to non-contiguous tokens or non-monotonic trajectories.
 
-### Reasoning parser plugin loading (`nemo_rl/models/generation/vllm/vllm_worker_async.py`)
+### Reasoning parser plugin loading
+[`nemo_rl/models/generation/vllm/vllm_worker_async.py#L334-L337`](https://github.com/patronus-ai/nvidia-nemo-rl-local/blob/yoshinari/grpo-dialog-v3-lora-refit-fix/nemo_rl/models/generation/vllm/vllm_worker_async.py#L334)
+
 Added loading of `reasoning_parser_plugin` for custom reasoning parsers (e.g., `nano_v3` for NemotronH).
 
-### Meta tensor guard (`3rdparty/Automodel-workspace/Automodel/.../model_utils.py`)
+### Meta tensor guard
+[`3rdparty/Automodel-workspace/Automodel/nemo_automodel/components/utils/model_utils.py#L116`](https://github.com/patronus-ai/nvidia-nemo-rl-local/blob/yoshinari/grpo-dialog-v3-lora-refit-fix/3rdparty/Automodel-workspace/Automodel/nemo_automodel/components/utils/model_utils.py#L116)
+
 `.item()` fails on meta tensors during CUDA 12.8 initialization. Added `.is_meta` check.
 
-### Ray actor environment registry (`nemo_rl/distributed/ray_actor_environment_registry.py`)
+### Ray actor environment registry
+[`nemo_rl/distributed/ray_actor_environment_registry.py#L19-L38`](https://github.com/patronus-ai/nvidia-nemo-rl-local/blob/yoshinari/grpo-dialog-v3-lora-refit-fix/nemo_rl/distributed/ray_actor_environment_registry.py#L19)
+
 Extended `NEMO_RL_PY_EXECUTABLES_SYSTEM` to cover DTensor, Automodel, and NemoGym workers (originally only covered vLLM/SGLang/MCore).
 
 ## Environment / Dependencies
