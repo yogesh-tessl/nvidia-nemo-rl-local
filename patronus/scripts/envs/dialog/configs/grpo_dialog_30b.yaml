@@ -1,0 +1,238 @@
+# GRPO config for Nemotron-3-Nano-30B-A3B-BF16 (MoE, 128 experts, 6 active per token)
+# Single node, 8x H100 80GB: 2 vLLM (TP=2) + 6 training (FSDP)
+#
+# Key differences from 4B config:
+# - TP=2 for vLLM (model doesn't fit on 1 GPU)
+# - exclude_modules: ['*out_proj*'] (Mamba cuda kernels, no LoRA gradient)
+# - match_all_linear: false (with exclude, we target specific modules)
+# - LoRA rank 128, alpha 512 (larger model needs larger rank)
+# - Seq length 24576 (same as 4B — can try 32K if memory allows)
+# - router_aux_loss_coef: 0 (disable MoE auxiliary loss for GRPO)
+#
+# Usage:
+#   uv run python patronus/scripts/envs/dialog/run_grpo_dialog.py \
+#       --config patronus/scripts/envs/dialog/configs/grpo_dialog_30b.yaml
+
+grpo:
+  num_prompts_per_step: 2           # Reduced from 3 — larger model, slower generation
+  num_generations_per_prompt: 6     # 2×6=12, divisible by 6 training GPUs
+  max_rollout_turns: 1
+  max_num_epochs: 7
+  max_num_steps: 150
+  normalize_rewards: true
+  use_leave_one_out_baseline: true
+  val_period: 25
+  val_at_start: false
+  val_at_end: false
+  overlong_filtering: false
+  max_val_samples: null
+  val_batch_size: null
+  seed: 42
+  use_dynamic_sampling: false
+  dynamic_sampling_max_gen_batches: 10
+  batch_multiplier: 1
+  reward_shaping:
+    enabled: false
+    overlong_buffer_length: 128
+    overlong_buffer_penalty: 1
+    max_response_length: ${policy.max_total_sequence_length}
+  adv_estimator:
+    name: "grpo"
+    normalize_rewards: ${grpo.normalize_rewards}
+    use_leave_one_out_baseline: ${grpo.use_leave_one_out_baseline}
+    minus_baseline: true
+  reward_scaling:
+    enabled: false
+    source_min: 0.0
+    source_max: 1.0
+    target_min: 0.0
+    target_max: 1.0
+  skip_reference_policy_logprobs_calculation: true
+  seq_logprob_error_threshold: null
+
+  async_grpo:
+    enabled: true
+    max_trajectory_age_steps: 3
+    in_flight_weight_updates: false
+    recompute_kv_cache_after_weight_updates: false
+
+loss_fn:
+  reference_policy_kl_penalty: 0
+  reference_policy_kl_type: "k3"
+  kl_input_clamp_value: 20.0
+  kl_output_clamp_value: 10.0
+  ratio_clip_min: 0.25
+  ratio_clip_max: 0.25
+  ratio_clip_c: null
+  use_on_policy_kl_approximation: false
+  truncated_importance_sampling_ratio: 5.0
+  truncated_importance_sampling_type: "tis"
+  use_importance_sampling_correction: true
+  token_level_loss: true
+
+checkpointing:
+  enabled: true
+  checkpoint_dir: "results/grpo-dialog-30b"
+  metric_name: "val:accuracy"
+  higher_is_better: true
+  keep_top_k: 5
+  save_period: 5
+  save_optimizer: false
+  save_consolidated: true
+  checkpoint_must_save_by: null
+
+policy:
+  model_name: "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16"
+  tokenizer:
+    name: ${policy.model_name}
+    chat_template_kwargs: null
+  hf_config_overrides: {}      # router_aux_loss_coef not a valid NemotronH kwarg
+  train_global_batch_size: ${mul:${grpo.num_prompts_per_step}, ${grpo.num_generations_per_prompt}}
+  train_micro_batch_size: 1
+  logprob_batch_size: 1
+  generation_batch_size: 12
+  max_total_sequence_length: 16384    # Reduced from 24K — 30B OOMs at 24K on 6 training GPUs
+  precision: "bfloat16"
+
+  offload_optimizer_for_logprob: false
+
+  dtensor_cfg:
+    _v2: true
+    enabled: true
+    env_vars: {}
+    cpu_offload: false
+    sequence_parallel: false
+    activation_checkpointing: true
+    tensor_parallel_size: 1
+    context_parallel_size: 1
+    expert_parallel_size: 2    # EP=2, dp=3 (128/2=64 experts per EP shard, world_size 6/(1*1*2)=3 dp)
+    custom_parallel_plan: null
+    automodel_kwargs:
+      force_hf: true
+    lora_cfg:
+      enabled: true
+      target_modules: []
+      exclude_modules: ['*out_proj*']    # Mamba out_proj uses CUDA kernels, no LoRA gradient
+      match_all_linear: false
+      dim: 32                            # Reduced from 128 — memory constraint on single node
+      alpha: 64
+      dropout: 0.0
+      dropout_position: "post"
+      lora_A_init: "xavier"
+      use_triton: false
+
+  megatron_cfg:
+    enabled: false
+
+  dynamic_batching:
+    enabled: false
+    train_mb_tokens: ${mul:${policy.max_total_sequence_length}, ${policy.train_micro_batch_size}}
+    sequence_length_round: 64
+
+  sequence_packing:
+    enabled: false
+    train_mb_tokens: ${mul:${policy.max_total_sequence_length}, ${policy.train_micro_batch_size}}
+    algorithm: "modified_first_fit_decreasing"
+    sequence_length_round: 64
+
+  make_sequence_length_divisible_by: ${policy.dtensor_cfg.tensor_parallel_size}
+  max_grad_norm: 1.0
+
+  optimizer:
+    name: "torch.optim.AdamW"
+    kwargs:
+      lr: 2.0e-6
+      weight_decay: 0.1
+      betas: [0.9, 0.98]
+      eps: 1e-5
+      foreach: false
+      fused: false
+
+  generation:
+    backend: "vllm"
+    max_new_tokens: ${policy.max_total_sequence_length}
+    temperature: 1.0
+    top_p: 1.0
+    top_k: null
+    stop_token_ids: null
+    stop_strings: null
+    vllm_cfg:
+      async_engine: true
+      precision: ${policy.precision}
+      tensor_parallel_size: 2          # 30B needs TP=2 for vLLM
+      pipeline_parallel_size: 1
+      enable_expert_parallel: false
+      expert_parallel_size: 1
+      gpu_memory_utilization: 0.85
+      max_num_seqs: 8                  # Reduced from 16 — larger model
+      max_model_len: ${policy.max_total_sequence_length}
+      enforce_eager: false
+      use_deep_gemm: false
+      num_last_layers_in_bf16: 0
+      num_first_layers_in_bf16: 0
+      kv_cache_dtype: "auto"
+      expose_http_server: true
+      skip_tokenizer_init: false
+      reasoning_parser_plugin: nano_v3_reasoning_parser.py
+      http_server_serving_chat_kwargs:
+        enable_auto_tools: true
+        tool_parser: qwen3_coder
+        reasoning_parser: nano_v3
+    vllm_kwargs:
+      compilation_config:
+        use_inductor: false
+    colocated:
+      enabled: false
+      resources:
+        gpus_per_node: 2
+        num_nodes: 1
+
+data:
+  max_input_seq_length: null
+  shuffle: true
+  num_workers: 0
+  use_multiple_dataloader: false
+
+  train:
+    data_path: 3rdparty/Gym-workspace/Gym/resources_servers/patronus_dialog/data/car_sales_train_v3.jsonl
+  validation:
+    data_path: 3rdparty/Gym-workspace/Gym/resources_servers/patronus_dialog/data/car_sales_val_small.jsonl
+  default:
+    dataset_name: NemoGymDataset
+    env_name: "nemo_gym"
+    prompt_file: null
+    system_prompt_file: null
+    processor: "nemo_gym_data_processor"
+
+env:
+  should_use_nemo_gym: true
+  should_log_nemo_gym_responses: true
+  nemo_gym:
+    rollout_max_attempts_to_avoid_lp_nan: 1
+    is_trajectory_collection: false
+    config_paths:
+    - responses_api_models/vllm_model/configs/vllm_model_for_training.yaml
+    - resources_servers/patronus_dialog/configs/patronus_dialog.yaml
+
+logger:
+  log_dir: "logs/grpo-dialog-30b"
+  num_val_samples_to_print: 0
+  wandb_enabled: true
+  tensorboard_enabled: false
+  mlflow_enabled: false
+  swanlab_enabled: false
+  monitor_gpus: true
+  wandb:
+    project: "grpo-dialog"
+    name: "nemotron-nano-30b-a3b-lora128-dialog"
+  tensorboard: {}
+  mlflow:
+    experiment_name: "grpo-dialog-30b"
+    run_name: "dialog-30b"
+  gpu_monitoring:
+    collection_interval: 10
+    flush_interval: 10
+
+cluster:
+  gpus_per_node: 8
+  num_nodes: 1
