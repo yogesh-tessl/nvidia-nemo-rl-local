@@ -57,3 +57,5 @@ code_snapshots*/
 COMPACTION_RECOVERY_CRITICALS.md
 COMPACTION_RECOVERY_CRITICALS.md
 auto_restart_training.sh
+slurm_smoke_test.sh
+slurm_multidomain_fullft.sh
