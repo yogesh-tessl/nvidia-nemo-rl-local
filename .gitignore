@@ -59,3 +59,4 @@ COMPACTION_RECOVERY_CRITICALS.md
 auto_restart_training.sh
 slurm_smoke_test.sh
 slurm_multidomain_fullft.sh
+slurm_2node_smoke.sh
