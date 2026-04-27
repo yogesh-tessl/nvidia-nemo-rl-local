@@ -1,0 +1,7 @@
+policy_base_url: http://localhost:8000/v1
+policy_api_key: dummy
+policy_model_name: sft-teacher
+
+user_base_url: https://api.openai.com/v1
+user_api_key: <OPENAI_KEY>
+user_model_name: gpt-4o
