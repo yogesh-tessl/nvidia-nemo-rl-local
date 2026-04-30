@@ -6,6 +6,87 @@ This document captures hard-won operational knowledge from running NeMo-RL, vLLM
 
 ---
 
+## 0. Environment & Version Information
+
+### 0.1 Hardware
+
+| Component | Specification |
+|-----------|--------------|
+| GPU | NVIDIA H100 80GB HBM3 (8 per node) |
+| GPU Driver | 580.126.09 |
+| GPU Memory | 81559 MiB per GPU |
+| Node configuration | Single-node (8 GPU) and dual-node (16 GPU) tested |
+
+### 0.2 Software Stack
+
+| Package | Version | Notes |
+|---------|---------|-------|
+| OS | Ubuntu 24.04.3 LTS | Kernel 6.8.0-106-generic |
+| Python | 3.12.3 | Managed via `uv` (not conda/pip) |
+| PyTorch | 2.10.0+cu129 | CUDA 12.9 runtime |
+| CUDA Toolkit | 12.8 (build) / 12.9 (PyTorch) | Version mismatch requires `LD_LIBRARY_PATH` fix for nvjitlink |
+| vLLM | 0.17.0 | Inference server for model serving + LoRA |
+| Ray | 2.54.0 | Distributed orchestration for NeMo-RL and NeMo-Gym |
+| Transformers | 5.3.0 | HuggingFace model loading |
+| NeMo-RL | Custom fork (`patronus-ai/nvidia-nemo-rl-local`) | Branch: `yoshinari/grpo-dialog-v3-lora-refit-fix` |
+| NeMo-Gym | Custom overlay (`patronus-ai/patronus-nemo-gym-integrations`) | Branch: `feat/per-task-tool-subset` |
+| gym_dialog_core | 0.1.0 (wheel) | Dialog environment definitions |
+| patronus_gym_rewards | 0.2.3 (wheel) | Reward function implementations |
+
+### 0.3 Package Manager
+
+The entire stack uses `uv` (not pip/conda). All commands are prefixed with `uv run` to execute within the managed virtual environment at `.venv/`. This means:
+- `uv run python script.py` — runs script in the project venv
+- `.venv/bin/python3` — the actual Python interpreter
+- `.venv/bin/ng_run`, `.venv/bin/ng_collect_rollouts` — NeMo-Gym CLI tools installed as entry points
+
+### 0.4 Critical Library Path Fix
+
+CUDA 12.8 build tools vs CUDA 12.9 PyTorch runtime creates a symbol mismatch (`__nvJitLinkGetErrorLogSize_12_9`). Every GPU-using command must include:
+
+```bash
+LD_LIBRARY_PATH=.venv/lib/python3.12/site-packages/nvidia/nvjitlink/lib:${LD_LIBRARY_PATH}
+```
+
+Without this, `import torch` fails immediately. This is the single most common "nothing works" issue.
+
+### 0.5 Models Tested
+
+| Model | Type | Size | Params (Active) | GPUs Needed |
+|-------|------|------|-----------------|-------------|
+| Qwen3-4B-Instruct-2507 | Dense | ~8GB | 4B | 1 GPU |
+| Qwen3-30B-A3B-Instruct-2507 | MoE | ~58GB | 3B active / 30B total | 2 GPUs (TP=2) for serving, 8 GPUs (EP=8) for training |
+| Qwen3-30B-A3B-Thinking-2507 | MoE + Reasoning | ~58GB | 3B active / 30B total | 2 GPUs (TP=2), needs `--reasoning-parser deepseek_r1` |
+
+### 0.6 Repository Structure
+
+```
+/workspace/yoshinari/nvidia-nemo-rl/           # Main training repo
+├── .venv/                                      # uv-managed Python venv
+├── examples/run_sft.py                         # SFT training entry point
+├── examples/run_grpo.py                        # GRPO RL training entry point
+├── nemo_rl/                                    # Core NeMo-RL library
+├── patronus/scripts/envs/dialog/               # Dialog-specific configs, data, scripts
+│   ├── configs/                                # YAML configs for SFT, GRPO, trajectory collection
+│   └── data/                                   # Training data (JSONL)
+├── 3rdparty/
+│   ├── Gym-workspace/Gym/                      # NeMo-Gym checkout with overlay applied
+│   │   ├── responses_api_models/vllm_model/    # vLLM model server (Responses→Chat conversion)
+│   │   ├── responses_api_agents/patronus_dialog_agent/  # Dialog agent
+│   │   ├── resources_servers/patronus_dialog/  # Environment + reward server
+│   │   └── results/patronus_dialog/            # Eval result JSONLs
+│   ├── Automodel-workspace/Automodel/          # NeMo Automodel (DTensor, MoE support)
+│   └── Megatron-LM-workspace/Megatron-LM/     # Megatron-LM (optional backend)
+└── results/                                    # Training checkpoints
+
+/workspace/yoshinari/patronus-nemo-gym-integrations/  # Gym overlay source
+└── nemo_gym_overlay/
+    ├── resources_servers/patronus_dialog/       # Copied into Gym-workspace
+    └── responses_api_agents/patronus_dialog_agent/
+```
+
+---
+
 ## 1. The System Architecture & Process Landscape
 
 ### 1.1 What's Running at Any Given Time
