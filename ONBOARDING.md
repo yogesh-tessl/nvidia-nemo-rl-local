@@ -22,6 +22,13 @@
 | [gpt41-dialog-traces-152x10](https://huggingface.co/datasets/PatronusAI/gpt41-dialog-traces-152x10) | 1,444 raw gpt-4.1 teacher rollouts from 152 tasks x 10 attempts |
 | [gpt41-dialog-sft-perfects-baked](https://huggingface.co/datasets/PatronusAI/gpt41-dialog-sft-perfects-baked) | 332 perfect traces with tool definitions baked into system message |
 
+### Claude Code Conversation Transcript
+
+The full Claude Code session transcript from the Node-5 India cluster (sanitized) is archived at:
+- [`nvidia-dialog-cluster-archive/conversation/node5indiacluster_training_conversation.txt`](https://huggingface.co/datasets/PatronusAI/nvidia-dialog-cluster-archive/blob/main/conversation/node5indiacluster_training_conversation.txt)
+
+This covers the entire multi-day session: SFT pipeline development, bug discovery and fixes, teacher trace collection, model evaluation, thinking model experiments, tool subsetting implementation, and cluster shutdown procedures.
+
 ### HuggingFace Models (PatronusAI org, all private)
 
 | Model | What |
