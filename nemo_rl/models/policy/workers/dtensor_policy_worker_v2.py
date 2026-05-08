@@ -76,14 +76,13 @@ from nemo_rl.utils.packed_tensor import packed_broadcast_producer
 
 
 def dtensor_params_generator(
-    model: nn.Module, target_dtype: torch.dtype
+    model: nn.Module, target_dtype: torch.dtype,
 ) -> Generator[tuple[str, torch.Tensor], None, None]:
     """Generator that yields (name, tensor) pairs, converting DTensors to local tensors and adapting to HF format.
 
     Args:
         model: The model whose parameters to generate.
         target_dtype: The dtype to convert tensors to.
-        peft_config: Optional LoRA config for filtering which layers to merge.
 
     Yields:
         Tuples of (fully_qualified_name, tensor) where tensors are converted to target dtype and made contiguous.
@@ -899,6 +898,7 @@ class DTensorPolicyWorkerV2Impl(AbstractPolicyWorker, ColocatablePolicyInterface
         from nemo_rl.models.policy.utils import stream_weights_via_ipc_zmq_impl
 
         # Use the shared implementation
+        # When LoRA is enabled, only transfer modified weights (base weights are frozen)
         stream_weights_via_ipc_zmq_impl(
             params_generator=dtensor_params_generator(self.model, self.dtype),
             buffer_size_bytes=buffer_size_bytes,

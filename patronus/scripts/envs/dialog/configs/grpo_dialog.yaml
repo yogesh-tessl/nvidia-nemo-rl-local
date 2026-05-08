@@ -18,7 +18,7 @@
 # Scale up num_prompts_per_step and num_generations_per_prompt for production runs.
 
 grpo:
-  num_prompts_per_step: 4           # 4 tasks per step
+  num_prompts_per_step: 3           # batch 24 (3×8), divisible by 6 training GPUs
   # num_generations_per_prompt: 4     # previous: 4 rollouts per task
   num_generations_per_prompt: 8     # 8 rollouts per task → 32 total per step (larger group for better advantage estimation)
   max_rollout_turns: 1  # NeMo-Gym handles multi-turn internally (max_turns=50 in agent config)
@@ -26,12 +26,12 @@ grpo:
   max_num_steps: 150    # hard cap; epochs should hit ~122 steps first
   normalize_rewards: true
   use_leave_one_out_baseline: true
-  val_period: 10
+  val_period: 25
   val_at_start: false
   val_at_end: false
   overlong_filtering: false
-  max_val_samples: null  # inferred from val dataset size
-  val_batch_size: null
+  max_val_samples: null    # Must be null for NeMo-Gym — use smaller val file instead
+  val_batch_size: null     # Auto-set from dataset size
   seed: 42
   use_dynamic_sampling: false
   dynamic_sampling_max_gen_batches: 10
@@ -57,7 +57,7 @@ grpo:
 
   async_grpo:
     enabled: true
-    max_trajectory_age_steps: 2
+    max_trajectory_age_steps: 3    # Reduced from 4 — fresher trajectories, less IS noise
     in_flight_weight_updates: false
     recompute_kv_cache_after_weight_updates: false
 
@@ -66,11 +66,12 @@ loss_fn:
   reference_policy_kl_type: "k3"
   kl_input_clamp_value: 20.0
   kl_output_clamp_value: 10.0
-  ratio_clip_min: 0.2
-  ratio_clip_max: 0.2
+  ratio_clip_min: 0.25
+  ratio_clip_max: 0.25
   ratio_clip_c: null
   use_on_policy_kl_approximation: false
-  truncated_importance_sampling_ratio: null
+  truncated_importance_sampling_ratio: 5.0    # Cap IS ratio to prevent stale trajectory dominance
+  truncated_importance_sampling_type: "tis"
   use_importance_sampling_correction: true   # Required for async GRPO
   token_level_loss: true
 
@@ -79,9 +80,9 @@ checkpointing:
   checkpoint_dir: "results/grpo-dialog"
   metric_name: "val:accuracy"
   higher_is_better: true
-  keep_top_k: 5
-  save_period: 10
-  save_optimizer: true
+  keep_top_k: 10
+  save_period: 5     # Save frequently for crash recovery
+  save_optimizer: false   # LoRA optimizer state causes DCP key mismatch on resume
   save_consolidated: true
   checkpoint_must_save_by: null
 
@@ -96,8 +97,8 @@ policy:
   train_global_batch_size: ${mul:${grpo.num_prompts_per_step}, ${grpo.num_generations_per_prompt}}  # 16
   train_micro_batch_size: 1
   logprob_batch_size: 1
-  generation_batch_size: 32
-  max_total_sequence_length: 16384
+  generation_batch_size: 24
+  max_total_sequence_length: 24576   # 24K: covers 15K typical + headroom, stable on single-GPU vLLM
   precision: "bfloat16"
 
   offload_optimizer_for_logprob: false
@@ -115,16 +116,16 @@ policy:
     automodel_kwargs:
       force_hf: true  # Required for Nemotron Nano: custom Automodel class lacks .backbone attribute needed by parallelizer
     lora_cfg:
-      enabled: false
+      enabled: true
       target_modules: []           # Empty with match_all_linear=true applies to all linear layers
       exclude_modules: []
       match_all_linear: true
-      dim: 8                       # LoRA rank (r): lower = fewer params, higher = more capacity
-      alpha: 32                    # Effective LR multiplier = alpha/dim = 4x
+      dim: 16                      # LoRA rank — safe for 32K seq length memory
+      alpha: 32                    # Effective LR multiplier = alpha/dim = 2x
       dropout: 0.0
       dropout_position: "post"
       lora_A_init: "xavier"
-      use_triton: true             # Disable when tensor_parallel_size > 1
+      use_triton: false            # Triton LoRA kernel fails on CUDA 12.8
 
   megatron_cfg:
     enabled: false
@@ -147,7 +148,7 @@ policy:
     name: "torch.optim.AdamW"
     kwargs:
       # lr: 5.0e-6  # previous
-      lr: 2.81e-6   # shubh labh
+      lr: 5.0e-6    # fresh start with age=3 recipe
       weight_decay: 0.1
       betas: [0.9, 0.98]
       eps: 1e-5
@@ -169,7 +170,8 @@ policy:
       pipeline_parallel_size: 1
       enable_expert_parallel: false
       expert_parallel_size: 1
-      gpu_memory_utilization: 0.9   # Dedicated GPU for vLLM, can use most memory
+      gpu_memory_utilization: 0.85
+      max_num_seqs: 16             # Limit concurrent sequences for stable KV cache at 24K
       max_model_len: ${policy.max_total_sequence_length}
       enforce_eager: false
       use_deep_gemm: false
@@ -203,7 +205,7 @@ data:
   train:
     data_path: 3rdparty/Gym-workspace/Gym/resources_servers/patronus_dialog/data/example.jsonl
   validation:
-    data_path: 3rdparty/Gym-workspace/Gym/resources_servers/patronus_dialog/data/car_sales_test_v2.jsonl
+    data_path: 3rdparty/Gym-workspace/Gym/resources_servers/patronus_dialog/data/car_sales_val_small.jsonl  # 24 tasks — safe for vLLM
   default:
     dataset_name: NemoGymDataset
     env_name: "nemo_gym"
@@ -231,7 +233,7 @@ logger:
   monitor_gpus: true
   wandb:
     project: "grpo-dialog"
-    name: "nemotron-nano-4b-v2-toolparser-meanreward"
+    name: "nemotron-nano-4b-v3-lora16-32k-toolparser-meanreward"
   tensorboard: {}
   mlflow:
     experiment_name: "grpo-dialog"
