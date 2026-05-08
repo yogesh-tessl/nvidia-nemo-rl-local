@@ -100,6 +100,147 @@ DB check is immovable through SFT/prompting — needs RL.
 
 ---
 
+## Step-by-Step: New Cluster From Scratch
+
+### Step 1: Clone this repo
+```bash
+git clone https://github.com/patronus-ai/nvidia-nemo-rl-local.git nvidia-nemo-rl
+cd nvidia-nemo-rl
+git checkout yoshinari/grpo-dialog-v3-lora-refit-fix
+```
+
+### Step 2: Install system tools
+```bash
+# uv (Python package manager)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source ~/.bashrc  # or restart shell
+
+# Node.js (needed for Claude Code)
+curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+apt-get install -y nodejs
+
+# Claude Code
+npm install -g @anthropic-ai/claude-code
+
+# git-lfs
+apt-get install -y git-lfs
+git lfs install
+```
+
+### Step 3: Python environment
+```bash
+cd nvidia-nemo-rl
+uv sync --extra automodel
+# Creates .venv/ with torch, vllm, ray, transformers, nemo-rl, etc.
+```
+
+### Step 4: Set secrets
+Get the actual values from your local copy of the unsanitized CLUSTER_REVIVAL_GUIDE.md.
+```bash
+export HF_TOKEN=<your_hf_token>
+export WANDB_API_KEY=<your_wandb_key>
+export OPENAI_API_KEY=<your_openai_key>
+export BASETEN_API_KEY=<your_baseten_key>
+```
+
+### Step 5: Clone and apply NeMo-Gym overlay
+```bash
+cd ..  # parent of nvidia-nemo-rl
+git clone https://github.com/patronus-ai/patronus-nemo-gym-integrations.git
+cd patronus-nemo-gym-integrations
+git checkout feat/per-task-tool-subset
+git lfs pull  # Pull actual task data files (1000 tasks across 5 domains)
+
+# Copy overlay into Gym workspace
+NEMO_GYM=../nvidia-nemo-rl/3rdparty/Gym-workspace/Gym
+cp -r nemo_gym_overlay/resources_servers/patronus_dialog $NEMO_GYM/resources_servers/
+cp -r nemo_gym_overlay/responses_api_agents/patronus_dialog_agent $NEMO_GYM/responses_api_agents/
+cd ../nvidia-nemo-rl
+```
+
+### Step 6: Download models
+```bash
+LD_LIBRARY_PATH=.venv/lib/python3.12/site-packages/nvidia/nvjitlink/lib:${LD_LIBRARY_PATH} \
+HF_HOME=/workspace/.cache/huggingface \
+uv run python -c "
+from huggingface_hub import snapshot_download
+for model in ['Qwen/Qwen3-4B-Instruct-2507', 'Qwen/Qwen3-30B-A3B-Instruct-2507']:
+    print(f'Downloading {model}...')
+    snapshot_download(model)
+    print('Done')
+"
+```
+
+### Step 7: Smoke test vLLM
+```bash
+LD_LIBRARY_PATH=.venv/lib/python3.12/site-packages/nvidia/nvjitlink/lib:${LD_LIBRARY_PATH} \
+CUDA_VISIBLE_DEVICES=0 uv run python -m vllm.entrypoints.openai.api_server \
+  --model Qwen/Qwen3-4B-Instruct-2507 --host 0.0.0.0 --port 8000 \
+  --max-model-len 32768 --gpu-memory-utilization 0.90 \
+  --enable-auto-tool-choice --tool-call-parser hermes
+
+# In another terminal:
+curl -s http://localhost:8000/v1/models
+# Should list the model
+```
+
+### Step 8: Smoke test NeMo-Gym
+```bash
+# Set up env.yaml in 3rdparty/Gym-workspace/Gym/:
+cat > 3rdparty/Gym-workspace/Gym/env.yaml << 'EOF'
+policy_base_url: http://localhost:8000/v1
+policy_api_key: dummy
+policy_model_name: Qwen/Qwen3-4B-Instruct-2507
+user_base_url: https://api.openai.com/v1
+user_api_key: <YOUR_OPENAI_KEY>
+user_model_name: gpt-4o
+EOF
+
+# Set up vllm_model config with the developer role fix:
+cat > 3rdparty/Gym-workspace/Gym/responses_api_models/vllm_model/configs/local_qwen3_policy.yaml << 'EOF'
+policy_model:
+  responses_api_models:
+    vllm_model:
+      entrypoint: app.py
+      base_url: http://localhost:8000/v1
+      api_key: dummy
+      model: Qwen/Qwen3-4B-Instruct-2507
+      return_token_id_information: false
+      uses_reasoning_parser: false
+      replace_developer_role_with_system: true
+EOF
+
+# Start NeMo-Gym:
+cd 3rdparty/Gym-workspace/Gym
+RAY_ENABLE_UV_RUN_RUNTIME_ENV=0 \
+LD_LIBRARY_PATH=../../.venv/lib/python3.12/site-packages/nvidia/nvjitlink/lib:${LD_LIBRARY_PATH} \
+../../.venv/bin/ng_run \
+  "+config_paths=[responses_api_models/vllm_model/configs/local_qwen3_policy.yaml,resources_servers/patronus_dialog/configs/patronus_dialog.yaml]"
+# Should see: "All 4 / 4 servers ready!"
+```
+
+### Step 9: Set up Claude Code
+```bash
+cd nvidia-nemo-rl
+claude
+# Claude will read CLAUDE.md and ONBOARDING.md automatically.
+# For full memory from previous sessions, download from HF archive:
+# huggingface-cli download PatronusAI/nvidia-dialog-cluster-archive cluster/cluster_claude_setup.txt
+# Then copy memory files to ~/.claude/projects/<project-hash>/memory/
+```
+
+### Step 10: Download previous eval results (optional)
+```bash
+LD_LIBRARY_PATH=.venv/lib/python3.12/site-packages/nvidia/nvjitlink/lib:${LD_LIBRARY_PATH} \
+uv run python -c "
+from huggingface_hub import snapshot_download
+snapshot_download('PatronusAI/nvidia-dialog-cluster-archive', repo_type='dataset',
+                 local_dir='/workspace/yoshinari/cluster-archive')
+"
+```
+
+---
+
 ## Team
 
 - **Varun** — ML engineer, primary experimenter
